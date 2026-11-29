@@ -20,6 +20,12 @@ TIMEOUT_PEDIDO_S = float(os.getenv("TIMEOUT_PEDIDO_S", "25"))  # abaixo do timeo
 
 CACHE_ZONAS_S = int(os.getenv("CACHE_ZONAS_S", "60"))
 
+# Bloqueios de rua informados pela população
+RAIO_BLOQUEIO_M = float(os.getenv("RAIO_BLOQUEIO_M", "35"))             # área evitada em volta do bloqueio
+DURACAO_BLOQUEIO_H = float(os.getenv("DURACAO_BLOQUEIO_H", "3"))        # some sozinho se ninguém confirmar
+LIBERACOES_PARA_REMOVER = int(os.getenv("LIBERACOES_PARA_REMOVER", "2"))  # avisos de "já liberou" do público
+DISTANCIA_AGRUPAR_BLOQUEIO_M = float(os.getenv("DISTANCIA_AGRUPAR_BLOQUEIO_M", "40"))  # reporte repetido vira confirmação
+
 # Pré-carga de altitude: pessoas a ~1,5 km da zona + destinos até 2 km delas
 RAIO_PREAQUECER_ALTITUDE_M = float(os.getenv("RAIO_PREAQUECER_ALTITUDE_M", "3500"))
 MAX_PONTOS_PREAQUECER = int(os.getenv("MAX_PONTOS_PREAQUECER", "20000"))
@@ -32,3 +38,6 @@ OSRM_URLS = {
     "carro": "https://routing.openstreetmap.de/routed-car/route/v1/driving",
 }
 ORS_PERFIS = {"pe": "foot-walking", "carro": "driving-car"}
+
+# Pontos de segurança da Defesa Civil: até que distância da partida eles são considerados
+DISTANCIA_MAX_SEGURANCA_M = float(os.getenv("DISTANCIA_MAX_SEGURANCA_M", "15000"))

@@ -49,7 +49,7 @@ defineProps({
 .auth-why li { display: flex; align-items: center; gap: 14px; font-size: var(--fs-md); color: var(--text-secondary); line-height: 1.4; }
 .auth-why b { color: var(--text-primary); }
 .auth-ico { width: 44px; height: 44px; flex-shrink: 0; border-radius: var(--radius-lg); display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); }
-.auth-skip { display: inline-block; margin-top: 24px; color: var(--accent); font-weight: 700; font-size: var(--fs-sm); }
+.auth-skip { display: inline-flex; align-items: center; min-height: 44px; margin-top: 14px; color: var(--accent); font-weight: 700; font-size: var(--fs-sm); }
 
 .auth-card {
   display: flex; flex-direction: column; gap: 20px;
@@ -59,7 +59,7 @@ defineProps({
 .auth-head h1 { font-size: var(--fs-xl); }
 .auth-head p { color: var(--text-secondary); font-size: var(--fs-sm); margin-top: 4px; }
 .auth-foot { padding-top: 16px; border-top: 1px solid var(--border-light); font-size: var(--fs-sm); color: var(--text-secondary); text-align: center; }
-.auth-foot :deep(a) { color: var(--accent); font-weight: 700; }
+.auth-foot :deep(a) { color: var(--accent); font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; padding: 0 6px; }
 
 /* Campos (usados pelas telas dentro do slot) */
 .auth :deep(.f) { display: flex; flex-direction: column; gap: 6px; }
@@ -81,7 +81,7 @@ defineProps({
 .auth :deep(.seg2) { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; gap: 4px; border-radius: var(--radius-lg); background: var(--bg-secondary); border: 1px solid var(--border); }
 .auth :deep(.seg2 button) { min-height: 42px; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font-size: var(--fs-sm); }
 .auth :deep(.seg2 button:hover:not(:disabled)) { transform: none; color: var(--text-primary); }
-.auth :deep(.seg2 button.on) { background: var(--accent); color: var(--on-accent); }
+.auth :deep(.seg2 button.on) { background: var(--accent-solid); color: var(--on-accent); }
 
 @media (max-width: 860px) {
   .auth { grid-template-columns: 1fr; gap: 20px; padding: 20px 16px 32px; align-items: start; }

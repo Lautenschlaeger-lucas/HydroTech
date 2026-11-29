@@ -11,6 +11,15 @@ const favs = ref(lerSet('ht_favs'))
 const alerts = ref(lerSet('ht_alerts'))
 const userData = ref((() => { try { return JSON.parse(localStorage.getItem('user_data') || '{}') } catch { return {} } })())
 
+// Ao sair da conta (ou entrar em outra), recarrega do armazenamento, que o logout já limpou
+if (typeof window !== 'undefined') {
+  window.addEventListener('storage-update', () => {
+    favs.value = lerSet('ht_favs')
+    alerts.value = lerSet('ht_alerts')
+    try { userData.value = JSON.parse(localStorage.getItem('user_data') || '{}') } catch { userData.value = {} }
+  })
+}
+
 const salvar = () => {
   localStorage.setItem('ht_favs', JSON.stringify([...favs.value]))
   localStorage.setItem('ht_alerts', JSON.stringify([...alerts.value]))
@@ -21,12 +30,13 @@ export function useFavoritos() {
   const isDefesaCivil = computed(() => !!userData.value.is_defesa_civil)
 
   async function alternar(conjunto, id, chamada) {
+    // Favoritar e receber alertas exigem conta; visitante só visualiza
+    if (!localStorage.getItem('user_token')) return
     const tinha = conjunto.value.has(id)
     const novo = new Set(conjunto.value)
     tinha ? novo.delete(id) : novo.add(id)
     conjunto.value = novo
     salvar()
-    if (!localStorage.getItem('user_token')) return
     try { await chamada(id) } catch (e) {
       console.error('Erro ao salvar na API:', e)
       const volta = new Set(conjunto.value)

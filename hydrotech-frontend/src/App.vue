@@ -8,7 +8,7 @@
         <AppSidebar />
         <main class="app-main">
           <RouterView v-slot="{ Component }">
-            <Transition name="page" mode="out-in">
+            <Transition name="page">
               <component :is="Component" />
             </Transition>
           </RouterView>
@@ -26,7 +26,7 @@
       <LandingHeader />
       <main class="public-main" :class="{ 'public-main--full': isFullWidthRoute }">
         <RouterView v-slot="{ Component }">
-          <Transition name="page" mode="out-in">
+          <Transition name="page">
             <component :is="Component" />
           </Transition>
         </RouterView>
@@ -61,7 +61,7 @@ const toastRef = ref(null)
 const modalRef = ref(null)
 
 // Authenticated app routes → show sidebar + topnav
-const APP_ROUTES = ['/dashboard', '/rios', '/usuarios']
+const APP_ROUTES = ['/dashboard', '/rios', '/pontos-seguranca', '/usuarios']
 const isAppRoute = computed(() => APP_ROUTES.includes(route.path))
 
 // Telas sem cabeçalho/rodapé
@@ -131,23 +131,27 @@ onMounted(() => {
   margin: 0 !important;
 }
 
-/* ── Page Transitions ── */
+/* ── Page Transitions ──
+ * A página nova nunca fica invisível: só desliza 10px. Antes ela começava com
+ * opacidade 0 e a antiga esperava a animação terminar (mode="out-in"); em
+ * navegadores lentos ou em segundo plano a tela ficava preta por segundos.
+ * A página antiga some na hora (display: none).
+ */
 .page-enter-active {
   animation: pageIn 0.25s ease-out;
 }
 
 .page-leave-active {
-  animation: pageOut 0.12s ease-in;
+  display: none;
 }
 
 @keyframes pageIn {
-  from { opacity: 0; transform: translateY(10px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { transform: translateY(10px); }
+  to   { transform: translateY(0); }
 }
 
-@keyframes pageOut {
-  from { opacity: 1; }
-  to   { opacity: 0; }
+@media (prefers-reduced-motion: reduce) {
+  .page-enter-active { animation: none; }
 }
 
 /* ── Responsive ── */

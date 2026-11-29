@@ -1,47 +1,111 @@
 <template>
   <div class="escape" :class="{ 'escape--nav': navegando }">
+    <h1 class="sr-only">Rota de fuga</h1>
     <div ref="mapElement" class="escape-map" :class="{ 'escape-map--picking': escolhendo }" aria-label="Mapa com áreas de risco e rota de fuga"></div>
 
-    <router-link v-if="!navegando" to="/monitoramento" class="escape-back" aria-label="Voltar para Seu rio">
+    <router-link v-if="!navegando" to="/monitoramento" class="escape-back" aria-label="Voltar para os rios">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>
-      Seu rio
+      Rios
     </router-link>
 
     <div v-if="escolhendo" class="escape-hint" role="status">Toque no mapa onde você está</div>
+    <div v-if="reportando" class="escape-hint escape-hint--bloqueio" role="status">Toque na rua bloqueada</div>
+
+    <button v-if="!navegando" class="report-btn" :class="{ 'report-btn--on': reportando || novoBloqueio || pedirConta }" type="button" @click="alternarReporte">
+      <BloqueioIcone :size="18" />
+      <span>{{ reportando || novoBloqueio || pedirConta ? 'Cancelar' : 'Reportar bloqueio' }}</span>
+    </button>
 
     <!-- ═══ Modo navegação ("Ir agora") ═══ -->
     <template v-if="navegando">
       <section ref="navTopEl" class="nav-top" :class="{ 'nav-top--ok': chegou }" aria-live="assertive">
         <template v-if="chegou">
           <span class="nav-step">Você chegou</span>
-          <strong class="nav-instr">Você está em um local mais alto</strong>
-          <p class="nav-next">Fique aqui e aguarde as orientações da Defesa Civil (199).</p>
+          <strong class="nav-instr">{{ destinoSeguranca ? destinoSeguranca.nome : 'Você está em um local mais alto' }}</strong>
+          <p class="nav-next">{{ destinoSeguranca?.instrucoes || 'Fique aqui e aguarde as orientações da Defesa Civil (199).' }}</p>
         </template>
         <template v-else>
-          <span class="nav-step">Passo {{ passoAtual + 1 }} de {{ passos.length }}</span>
+          <div class="nav-row">
+            <span class="nav-step">Passo {{ passoAtual + 1 }} de {{ passos.length }}</span>
+            <span v-if="passo.distancia_m" class="nav-dist">{{ formatarDistancia(passo.distancia_m) }}</span>
+          </div>
           <strong class="nav-instr">{{ passo.instrucao }}</strong>
-          <span v-if="passo.distancia_m" class="nav-dist">{{ formatarDistancia(passo.distancia_m) }}</span>
           <p v-if="proximoPasso" class="nav-next">Depois: {{ proximoPasso.instrucao }}</p>
         </template>
       </section>
 
       <section ref="navBottomEl" class="nav-bottom">
-        <p v-if="!chegou" class="nav-remain">
-          Faltam <b>{{ formatarDistancia(restanteM) }}</b> · cerca de <b>{{ formatarDuracao(restanteS) }}</b>
-        </p>
-        <p v-if="!seguindoGps && !chegou" class="nav-hint">Sem GPS em movimento: toque em “Próximo” a cada passo.</p>
-        <div v-if="!chegou" class="nav-btns">
-          <button class="btn btn--ghost" type="button" :disabled="passoAtual === 0" @click="passoAnterior">‹ Anterior</button>
-          <button class="btn btn--primary" type="button" @click="proximo">{{ passoAtual + 1 >= passos.length ? 'Cheguei' : 'Próximo ›' }}</button>
+        <div class="nav-info">
+          <p v-if="!chegou" class="nav-remain">
+            Faltam <b>{{ formatarDistancia(restanteM) }}</b> · <b>{{ formatarDuracao(restanteS) }}</b>
+          </p>
+          <p v-else class="nav-remain">Chegada ao destino</p>
+          <small v-if="!chegou" class="nav-hint">{{ seguindoGps ? 'Seguindo seu GPS' : 'Simulação automática' }}</small>
         </div>
-        <button class="btn btn--ghost btn--block" type="button" @click="encerrarNavegacao">{{ chegou ? 'Fechar' : 'Encerrar navegação' }}</button>
+        <button v-if="simulando && !chegou" class="nav-icon" type="button" :aria-label="pausado ? 'Continuar' : 'Pausar'" :title="pausado ? 'Continuar' : 'Pausar'" @click="pausado = !pausado">
+          <svg v-if="pausado" width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4v16l13-8z" /></svg>
+          <svg v-else width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><rect x="6" y="4" width="4" height="16" rx="1" /><rect x="14" y="4" width="4" height="16" rx="1" /></svg>
+        </button>
+        <button class="btn btn--ghost btn--sm nav-end" type="button" @click="encerrarNavegacao">{{ chegou ? 'Fechar' : 'Encerrar' }}</button>
       </section>
     </template>
 
     <!-- Cartão único (vira “gaveta” no celular) -->
-    <section v-show="!navegando" ref="sheetEl" class="sheet" :class="{ 'sheet--danger': resultado?.rota?.zonas_cruzadas?.length }" aria-live="polite">
+    <section v-show="!navegando" ref="sheetEl" class="sheet" :class="{ 'sheet--danger': !pontoAberto && resultado?.rota?.zonas_cruzadas?.length, 'sheet--ponto': pontoAberto || bloqueioAberto || novoBloqueio || pedirConta || segurancaAberta }" aria-live="polite">
+      <!-- Reportar bloqueio de rua -->
+      <BloqueioReporte v-if="novoBloqueio" :local="novoBloqueio" @cancelar="cancelarReporte" @enviado="aoEnviarReporte" />
+
+      <!-- Visitante tentou reportar: precisa de conta -->
+      <ContaNecessaria v-else-if="pedirConta" fechavel titulo="Entre na sua conta para reportar bloqueios" @fechar="pedirConta = false" />
+
+      <!-- Ponto de segurança tocado no mapa -->
+      <template v-else-if="segurancaAberta">
+        <div class="ponto-head">
+          <span class="ponto-flag seg-flag" aria-hidden="true"><SegurancaIcone :size="20" /></span>
+          <div class="ponto-title">
+            <small>Ponto de segurança</small>
+            <strong>{{ segurancaAberta.nome }}</strong>
+            <span>{{ segurancaAberta.tipo_rotulo }}<template v-if="segurancaAberta.capacidade"> · cabem {{ segurancaAberta.capacidade }} pessoas</template></span>
+          </div>
+          <button class="ponto-close" type="button" aria-label="Fechar" @click="segurancaAbertaId = null">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <p v-if="segurancaAberta.endereco" class="seg-info">{{ segurancaAberta.endereco }}</p>
+        <p v-if="segurancaAberta.instrucoes" class="seg-info"><b>Ao chegar:</b> {{ segurancaAberta.instrucoes }}</p>
+        <span class="dc-badge"><SegurancaIcone :size="13" /> Definido pela Defesa Civil</span>
+        <p class="seg-info">Em caso de perigo, a rota de fuga leva ao ponto de segurança ativo mais próximo de você.</p>
+      </template>
+
+      <!-- Bloqueio escolhido no mapa -->
+      <BloqueioDetalhe v-else-if="bloqueioAberto" :key="bloqueioAberto.id" :bloqueio="bloqueioAberto" @fechar="bloqueioAbertoId = null" @votou="aoVotarBloqueio" />
+
+      <!-- Ponto de risco escolhido pela bandeira -->
+      <template v-else-if="pontoAberto">
+        <div class="ponto-head">
+          <span class="ponto-flag" :class="'flag--' + riscoAberto.nivel" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 22V4" fill="none" stroke-linecap="round" /><path d="M5 4h12l-2.5 4L17 12H5z" /></svg>
+          </span>
+          <div class="ponto-title">
+            <small>Ponto de risco</small>
+            <strong>{{ pontoAberto.descricao }}</strong>
+            <span>{{ pontoAberto.rioNome }}<template v-if="pontoAberto.cidade"> · {{ pontoAberto.cidade }}/{{ pontoAberto.estado }}</template></span>
+          </div>
+          <button class="ponto-close" type="button" aria-label="Fechar" @click="fecharPonto">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12" /></svg>
+          </button>
+        </div>
+        <RiskPill :risco="riscoAberto" class="ponto-pill" />
+        <RiverChart :key="pontoAberto.id" :ponto="pontoAberto" :altura="150" compacto sem-risco />
+        <button class="btn btn--block" :class="riscoAberto.nivel === 'baixo' ? 'btn--primary' : 'btn--danger'" type="button" @click="rotaDoPontoAberto">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="5" r="2.5" /><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" /></svg>
+          Ver rota de fuga saindo daqui
+        </button>
+        <router-link :to="{ path: '/monitoramento', query: { ponto: pontoAberto.id } }" class="ponto-more">Ver todos os detalhes do rio →</router-link>
+      </template>
+
       <!-- Calculando -->
-      <div v-if="ocupado || carregandoZonas" class="sheet-state">
+      <div v-else-if="ocupado || carregandoZonas" class="sheet-state">
         <span class="spinner" aria-hidden="true"></span>
         <div>
           <strong>{{ carregandoZonas ? (zonasDemorando ? 'Conectando ao servidor…' : 'Carregando áreas de risco…') : origem ? 'Calculando a rota mais segura…' : 'Buscando sua localização…' }}</strong>
@@ -59,11 +123,19 @@
       <template v-else-if="resultado">
         <div class="sheet-head">
           <span class="sheet-dest-icon" aria-hidden="true">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /></svg>
+            <SegurancaIcone v-if="destinoSeguranca" :size="22" />
+            <svg v-else width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m8 3 4 8 5-5 5 15H2L8 3z" /></svg>
           </span>
-          <div class="sheet-dest">
+          <div v-if="destinoSeguranca" class="sheet-dest">
+            <small>Vá para o ponto de segurança</small>
+            <strong>{{ destinoSeguranca.nome }}</strong>
+            <span class="sheet-dest-sub">{{ destinoSeguranca.tipo }}<template v-if="destinoSeguranca.endereco"> · {{ destinoSeguranca.endereco }}</template></span>
+            <span class="dc-badge"><SegurancaIcone :size="13" /> Definido pela Defesa Civil</span>
+          </div>
+          <div v-else class="sheet-dest">
             <small>Vá para um local mais alto</small>
             <strong>{{ resultado.destino.endereco || 'Ponto mais alto próximo' }}</strong>
+            <span class="sheet-dest-sub">Estimativa: não há ponto de segurança da Defesa Civil por perto</span>
           </div>
         </div>
 
@@ -78,6 +150,13 @@
           <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 11 22 2l-9 19-2-8-8-2z" /></svg>
           Ir agora
         </button>
+
+        <p v-if="resultado.rota?.bloqueios_cruzados?.length" class="sheet-warn sheet-warn--danger">
+          <BloqueioIcone :size="16" /> Não deu para evitar um bloqueio de rua informado. Atenção nesse trecho.
+        </p>
+        <p v-else-if="bloqueiosNoCaminho" class="sheet-info">
+          <BloqueioIcone :size="16" /> A rota desvia de {{ bloqueiosNoCaminho }} {{ bloqueiosNoCaminho === 1 ? 'bloqueio informado' : 'bloqueios informados' }} pela população.
+        </p>
 
         <p v-if="resultado.rota?.zonas_cruzadas?.length" class="sheet-warn sheet-warn--danger">
           <RiskIcon nivel="alto" :size="16" /> O caminho passa por uma área de risco. Siga com cuidado.
@@ -133,6 +212,22 @@
 
       <!-- Sem localização -->
       <div v-else class="sheet-state sheet-state--col">
+        <div v-if="modoPerigo && pontosEmAlerta.length" class="perigo">
+          <strong class="perigo-titulo">
+            <RiskIcon nivel="alto" :size="18" />
+            {{ riosEmPerigo === 1 ? '1 rio em risco de alagamento' : `${riosEmPerigo} rios em risco de alagamento` }}
+          </strong>
+          <small>Toque para ver o nível do rio. As bandeiras vermelhas no mapa são esses pontos.</small>
+          <ul class="perigo-lista">
+            <li v-for="p in pontosEmAlerta" :key="p.id">
+              <button type="button" class="perigo-item" @click="abrirPonto(p.id)">
+                <span><b>{{ p.descricao }}</b><small>{{ p.rioNome }} · {{ p.cidade }}</small></span>
+                <span aria-hidden="true">›</span>
+              </button>
+            </li>
+          </ul>
+        </div>
+        <p v-else-if="modoPerigo" class="sheet-info">Nenhum rio está em risco de alagamento agora.</p>
         <strong>Onde você está?</strong>
         <small>Precisamos da sua localização para traçar a rota.</small>
         <button class="btn btn--primary btn--lg btn--block" type="button" @click="usarGps">Usar minha localização</button>
@@ -150,17 +245,31 @@
 </template>
 
 <script setup>
-import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
+import { computed, inject, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import RiskIcon from '@/components/RiskIcon.vue'
+import RiskPill from '@/components/RiskPill.vue'
+import RiverChart from '@/components/RiverChart.vue'
+import BloqueioIcone from '@/components/BloqueioIcone.vue'
+import SegurancaIcone from '@/components/SegurancaIcone.vue'
+import api from '@/services/api'
+import { destruirMapa } from '@/composables/mapa'
+import BloqueioReporte from '@/components/BloqueioReporte.vue'
+import BloqueioDetalhe from '@/components/BloqueioDetalhe.vue'
+import ContaNecessaria from '@/components/ContaNecessaria.vue'
+import { estaLogado } from '@/composables/exigirConta'
+import { useBloqueios } from '@/composables/useBloqueios'
 import { useNiveis } from '@/composables/useNiveis'
 import { useSimulacao } from '@/composables/useSimulacao'
 
 const route = useRoute()
 const sim = useSimulacao()
-const { carregar: carregarPontos, pontos } = useNiveis()
+const { carregar: carregarPontos, pontos, statusDe, ultimaAtualizacao, pontosEmAlerta } = useNiveis()
+/** Veio do aviso "X rios em risco · Ver no mapa": mostra quais são e não pede o GPS sozinho. */
+const modoPerigo = route.query.perigo === '1'
+const riosEmPerigo = computed(() => new Set(pontosEmAlerta.value.map(p => p.rioId)).size)
 const serviceUrl = (import.meta.env.VITE_ROTA_API_URL || import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/$/, '')
 
 const alertaId = computed(() => {
@@ -191,6 +300,9 @@ const passoAtual = ref(0)
 const restanteM = ref(0)
 const chegou = ref(false)
 const seguindoGps = ref(false)
+const simulando = ref(false)          // sem GPS: o marcador percorre a rota sozinho
+const pausado = ref(false)
+let relogioSimulacao = null
 let idSeguir = null
 let travaTela = null
 let pontosRotaAtual = []
@@ -210,8 +322,34 @@ const restanteS = computed(() => {
   return r.duracao_s * (restanteM.value / r.distancia_m)
 })
 
-let map, camadaBase, camadaZonas, camadaRota, marcadorOrigem, marcadorDestino
-let controlador, poller, descartado = false, idGps = 0, idZonas = 0
+/* ── Bandeiras dos pontos de risco ── */
+const pontoAbertoId = ref(null)
+const pontoAberto = computed(() => pontos.value.find(p => p.id === pontoAbertoId.value) || null)
+const riscoAberto = computed(() => { void ultimaAtualizacao.value; return pontoAberto.value ? statusDe(pontoAberto.value) : null })
+const bandeiras = new Map()            // id → { marcador, nivel }
+
+/* ── Bloqueios de rua (reporte público) ── */
+const toast = inject('toast', null)
+const { bloqueios, carregarBloqueios } = useBloqueios()
+const reportando = ref(false)              // esperando a pessoa tocar na rua
+const pedirConta = ref(false)              // visitante tentou reportar: mostra "entre na sua conta"
+const novoBloqueio = ref(null)             // { lat, lng } escolhido, formulário aberto
+const bloqueioAbertoId = ref(null)
+const bloqueioAberto = computed(() => bloqueios.value.find(b => b.id === bloqueioAbertoId.value) || null)
+const marcadoresBloqueio = new Map()       // id → marcador
+let marcadorNovoBloqueio = null
+/** Quantos bloqueios ativos o serviço considerou no cálculo desta rota. */
+const bloqueiosNoCaminho = computed(() => resultado.value?.bloqueios?.length || 0)
+
+/* ── Pontos de segurança (Defesa Civil) ── */
+const pontosSeguranca = ref([])
+const segurancaAbertaId = ref(null)
+const segurancaAberta = computed(() => pontosSeguranca.value.find(p => p.id === segurancaAbertaId.value) || null)
+/** Destino da rota quando é um ponto de segurança (e não uma estimativa de local alto). */
+const destinoSeguranca = computed(() => resultado.value?.tipo_destino === 'ponto_seguranca' ? resultado.value.destino : null)
+
+let map, camadaBase, camadaZonas, camadaBandeiras, camadaBloqueios, camadaSeguranca, camadaRota, marcadorOrigem, marcadorDestino
+let controlador, poller, pollerBloqueios, descartado = false, idGps = 0, idZonas = 0
 
 const valido = (lat, lng) => Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180
 const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim()
@@ -259,15 +397,270 @@ function desenharZonas() {
       radius: Number(z.raio_m) || 300, color: vermelho, weight: foco ? 3 : 1.5,
       fillColor: vermelho, fillOpacity: foco ? 0.28 : 0.16, bubblingMouseEvents: false,
     }).bindTooltip(`${z.descricao || 'Área de risco'} · ${z.rio || ''}`, { sticky: true })
-      .on('click', e => definirOrigem(e.latlng.lat, e.latlng.lng, 'mapa'))
+      .on('click', e => cliqueNoMapa(e.latlng, true))
       .addTo(camadaZonas)
     limites.push([lat, lng])
   }
   if (!origem.value) {
-    if (pontoFoco.value) map.setView([pontoFoco.value.lat, pontoFoco.value.lng], 15)
+    if (modoPerigo && pontosEmAlerta.value.length) enquadrarPerigo()
+    else if (pontoFoco.value) map.setView([pontoFoco.value.lat, pontoFoco.value.lng], 15)
     else if (limites.length) map.fitBounds(limites, { padding: [40, 40], maxZoom: 14 })
   }
 }
+
+const ICONE_BANDEIRA = '<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M5 22V4" fill="none" stroke-linecap="round"/><path d="M5 4h12l-2.5 4L17 12H5z"/></svg>'
+
+function iconeBandeira(nivel, aberta) {
+  return L.divIcon({
+    className: 'flag-pin',
+    html: `<span class="flag flag--${nivel}${aberta ? ' flag--on' : ''}">${ICONE_BANDEIRA}</span>`,
+    iconSize: [36, 44],
+    iconAnchor: [18, 44],
+    tooltipAnchor: [0, -40],
+  })
+}
+
+/** Uma bandeira por ponto de risco, com a cor do status atual (Normal / Atenção / Perigo). */
+function desenharBandeiras() {
+  if (!map) return
+  const ids = new Set()
+  for (const p of pontos.value) {
+    const lat = Number(p.latitude), lng = Number(p.longitude)
+    if (!valido(lat, lng)) continue
+    ids.add(p.id)
+    const nivel = statusDe(p).nivel
+    const aberta = p.id === pontoAbertoId.value
+    const atual = bandeiras.get(p.id)
+    if (atual) {
+      atual.marcador.setLatLng([lat, lng])
+      if (atual.nivel !== nivel || atual.aberta !== aberta) atual.marcador.setIcon(iconeBandeira(nivel, aberta))
+      atual.marcador.setTooltipContent(`${p.descricao} · ${statusDe(p).rotulo}`)
+      Object.assign(atual, { nivel, aberta })
+      continue
+    }
+    const marcador = L.marker([lat, lng], {
+      icon: iconeBandeira(nivel, aberta),
+      keyboard: true,
+      title: p.descricao,
+      riseOnHover: true,
+      zIndexOffset: 500,
+    }).bindTooltip(`${p.descricao} · ${statusDe(p).rotulo}`, { direction: 'top' })
+      .on('click', () => abrirPonto(p.id))
+      .addTo(camadaBandeiras)
+    bandeiras.set(p.id, { marcador, nivel, aberta })
+  }
+  for (const [id, b] of bandeiras) if (!ids.has(id)) { b.marcador.remove(); bandeiras.delete(id) }
+}
+
+function abrirPonto(id) {
+  if (navegando.value) return
+  pontoAbertoId.value = id
+  escolhendo.value = false
+  const p = pontoAberto.value
+  if (!p || !map) return
+  nextTick(() => {
+    const celular = window.innerWidth < 760
+    const gaveta = sheetEl.value?.offsetHeight || 0
+    map?.panInside([Number(p.latitude), Number(p.longitude)], {
+      paddingTopLeft: [celular ? 30 : 420, 80],
+      paddingBottomRight: [60, celular ? gaveta + 40 : 40],
+    })
+  })
+}
+
+function fecharPonto() { pontoAbertoId.value = null }
+
+/** "Ver rota saindo daqui": parte de dentro da área de risco desse ponto. */
+function rotaDoPontoAberto() {
+  const p = pontoAberto.value
+  if (!p) return
+  fecharPonto()
+  definirOrigem(Number(p.latitude) + 0.0008, Number(p.longitude) + 0.0008, 'ponto')
+}
+
+/* ── Pontos de segurança no mapa ── */
+const iconeSeguranca = (extra = '') => L.divIcon({
+  className: 'sp-pin',
+  html: `<span class="sp${extra}"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>`,
+  iconSize: [34, 34],
+  iconAnchor: [17, 17],
+})
+
+async function carregarPontosSeguranca() {
+  try {
+    const res = await api.getPontosSeguranca()
+    // A conta da Defesa Civil recebe também os desativados; no mapa só valem os ativos
+    pontosSeguranca.value = (Array.isArray(res.data) ? res.data : res.data.results || []).filter(p => p.ativo)
+  } catch (e) {
+    console.error('Erro ao carregar pontos de segurança:', e)
+  }
+}
+
+function desenharSeguranca() {
+  if (!map || !camadaSeguranca) return
+  camadaSeguranca.clearLayers()
+  const destinoId = destinoSeguranca.value?.ponto_seguranca_id
+  for (const p of pontosSeguranca.value) {
+    if (p.id === destinoId || !valido(p.latitude, p.longitude)) continue // o destino já tem marcador próprio
+    L.marker([p.latitude, p.longitude], {
+      icon: iconeSeguranca(p.id === segurancaAbertaId.value ? ' sp--on' : ''), title: p.nome, keyboard: true, zIndexOffset: 300,
+    }).bindTooltip(p.nome, { direction: 'top', offset: [0, -14] })
+      .on('click', () => abrirSeguranca(p.id)).addTo(camadaSeguranca)
+  }
+}
+
+function abrirSeguranca(id) {
+  if (navegando.value) return
+  cancelarReporte()
+  pontoAbertoId.value = null
+  bloqueioAbertoId.value = null
+  segurancaAbertaId.value = id
+}
+
+watch([pontosSeguranca, segurancaAbertaId, destinoSeguranca], desenharSeguranca)
+
+/* ── Bloqueios no mapa ── */
+const ICONE_BLOQUEIO = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="7" rx="1.5"/><path d="m6 7 4 7M12 7l4 7M18 7l3 5"/><path d="M5 14v6M19 14v6"/></svg>'
+
+const iconeBloqueio = extra => L.divIcon({
+  className: 'bloqueio-pin',
+  html: `<span class="bloqueio${extra ? ' ' + extra : ''}">${ICONE_BLOQUEIO}</span>`,
+  iconSize: [34, 34],
+  iconAnchor: [17, 17],
+})
+
+function desenharBloqueios() {
+  if (!map || !camadaBloqueios) return
+  const ids = new Set()
+  for (const b of bloqueios.value) {
+    if (!valido(b.latitude, b.longitude)) continue
+    ids.add(b.id)
+    const aberto = b.id === bloqueioAbertoId.value
+    const atual = marcadoresBloqueio.get(b.id)
+    if (atual) {
+      if (atual.aberto !== aberto) { atual.marcador.setIcon(iconeBloqueio(aberto ? 'bloqueio--on' : '')); atual.aberto = aberto }
+      continue
+    }
+    const marcador = L.marker([b.latitude, b.longitude], {
+      icon: iconeBloqueio(aberto ? 'bloqueio--on' : ''), title: b.tipo_rotulo, keyboard: true, zIndexOffset: 400,
+    }).on('click', () => abrirBloqueio(b.id)).addTo(camadaBloqueios)
+    marcadoresBloqueio.set(b.id, { marcador, aberto })
+  }
+  for (const [id, m] of marcadoresBloqueio) if (!ids.has(id)) { m.marcador.remove(); marcadoresBloqueio.delete(id) }
+}
+
+function abrirBloqueio(id) {
+  if (navegando.value) return
+  cancelarReporte()
+  pontoAbertoId.value = null
+  segurancaAbertaId.value = null
+  bloqueioAbertoId.value = id
+}
+
+function alternarReporte() {
+  if (reportando.value || novoBloqueio.value || pedirConta.value) return cancelarReporte()
+  escolhendo.value = false
+  pontoAbertoId.value = null
+  bloqueioAbertoId.value = null
+  // Visitantes só visualizam o mapa: reportar exige conta
+  if (!estaLogado()) { pedirConta.value = true; return }
+  reportando.value = true
+}
+
+function marcarNovoBloqueio(latlng) {
+  reportando.value = false
+  pontoAbertoId.value = null
+  bloqueioAbertoId.value = null
+  novoBloqueio.value = { lat: latlng.lat, lng: latlng.lng }
+  if (marcadorNovoBloqueio) marcadorNovoBloqueio.setLatLng(latlng)
+  else marcadorNovoBloqueio = L.marker(latlng, { icon: iconeBloqueio('bloqueio--novo'), interactive: false, zIndexOffset: 900 }).addTo(map)
+}
+
+function cancelarReporte() {
+  reportando.value = false
+  pedirConta.value = false
+  novoBloqueio.value = null
+  marcadorNovoBloqueio?.remove()
+  marcadorNovoBloqueio = null
+}
+
+function aoEnviarReporte(r) {
+  cancelarReporte()
+  chaveBloqueios = chaveDe(bloqueios.value)
+  if (r.juntou) toast?.info('Bloqueio confirmado', 'Já havia um bloqueio aqui. Contamos a sua confirmação.')
+  else toast?.success('Bloqueio reportado', 'Obrigado! A rota de fuga passa a evitar essa rua.')
+  bloqueioAbertoId.value = r.bloqueio.id
+  if (resultado.value) calcular()
+}
+
+function aoVotarBloqueio(voto) {
+  chaveBloqueios = chaveDe(bloqueios.value)
+  if (voto === 'liberar' && resultado.value) calcular()
+}
+
+/* ── Bloqueios "ao vivo" ──
+ * O mapa pergunta ao servidor a cada 10 s (e na hora em que a pessoa volta para a aba).
+ * Se algum bloqueio entrou ou saiu, a rota é recalculada; durante a navegação, só avisa
+ * quando um bloqueio novo cai em cima do caminho (recalcular no meio do trajeto confundiria).
+ */
+const INTERVALO_BLOQUEIOS_MS = 10000
+let chaveBloqueios = null
+const chaveDe = lista => lista.map(b => b.id).sort((a, b) => a - b).join(',')
+
+function bloqueioNoCaminho(b) {
+  const coords = resultado.value?.rota?.geometria?.coordinates || []
+  return coords.some(c => L.latLng(+c[1], +c[0]).distanceTo([b.latitude, b.longitude]) <= 50)
+}
+
+async function atualizarBloqueios() {
+  if (descartado || document.hidden) return
+  const antes = new Set(bloqueios.value.map(b => b.id))
+  await carregarBloqueios()
+  if (descartado) return
+  const chave = chaveDe(bloqueios.value)
+  if (chaveBloqueios === null) { chaveBloqueios = chave; return }
+  if (chave === chaveBloqueios) return
+  chaveBloqueios = chave
+  if (navegando.value) {
+    const novoNoCaminho = bloqueios.value.find(b => !antes.has(b.id) && bloqueioNoCaminho(b))
+    if (novoNoCaminho) toast?.warning('Bloqueio no seu caminho', `${novoNoCaminho.tipo_rotulo} informado à frente. Ao encerrar, a rota será recalculada.`)
+    return
+  }
+  if (resultado.value && !ocupado.value) calcular()
+}
+
+function aoVoltarParaAba() {
+  if (!document.hidden) atualizarBloqueios()
+}
+
+// Ao sair da navegação, a rota passa a considerar os bloqueios que mudaram nesse meio-tempo
+let chaveRotaCalculada = ''
+watch(resultado, r => { if (r) chaveRotaCalculada = chaveDe(bloqueios.value) })
+watch(navegando, ativo => {
+  if (!ativo && resultado.value && chaveDe(bloqueios.value) !== chaveRotaCalculada) calcular()
+})
+
+/** Todo clique no mapa (ou num círculo de risco) passa por aqui. */
+function cliqueNoMapa(latlng, noCirculo = false) {
+  if (navegando.value) return
+  if (reportando.value || novoBloqueio.value) return marcarNovoBloqueio(latlng)
+  if (pedirConta.value) { pedirConta.value = false; return }
+  // Com um cartão aberto, tocar no mapa só fecha o cartão
+  if (!escolhendo.value && bloqueioAbertoId.value) { bloqueioAbertoId.value = null; return }
+  if (!escolhendo.value && segurancaAbertaId.value) { segurancaAbertaId.value = null; return }
+  if (!escolhendo.value && pontoAbertoId.value) return fecharPonto()
+  if (noCirculo || escolhendo.value || !resultado.value) definirOrigem(latlng.lat, latlng.lng, 'mapa')
+}
+
+watch([bloqueios, bloqueioAbertoId], desenharBloqueios)
+
+watch([pontos, ultimaAtualizacao, pontoAbertoId], desenharBandeiras)
+// Durante a navegação as bandeiras saem do mapa (os círculos vermelhos continuam)
+watch(navegando, ativo => {
+  if (!map || !camadaBandeiras) return
+  if (ativo) camadaBandeiras.remove()
+  else camadaBandeiras.addTo(map)
+})
 
 function limparRota() {
   resultado.value = null
@@ -284,10 +677,16 @@ function definirOrigem(lat, lng, fonte) {
   origem.value = { lat, lng }
   fonteOrigem.value = fonte
   escolhendo.value = false
+  pontoAbertoId.value = null
+  bloqueioAbertoId.value = null
+  segurancaAbertaId.value = null
   limparRota()
-  const azul = css('--accent') || '#3B82F6'
+  // Marcador HTML (e não um círculo SVG): acompanha a câmera sem "pular" durante animações do mapa
   if (marcadorOrigem) marcadorOrigem.setLatLng([lat, lng])
-  else marcadorOrigem = L.circleMarker([lat, lng], { radius: 9, color: '#fff', weight: 3, fillColor: azul, fillOpacity: 1, interactive: false }).addTo(map)
+  else marcadorOrigem = L.marker([lat, lng], {
+    pane: 'origem', interactive: false, keyboard: false,
+    icon: L.divIcon({ className: 'origem-pin', html: '<span></span>', iconSize: [22, 22], iconAnchor: [11, 11] }),
+  }).addTo(map)
   map.setView([lat, lng], Math.max(map.getZoom(), 15))
   if (!carregandoZonas.value) calcular()
 }
@@ -301,7 +700,10 @@ function mostrarRota(dados) {
     const p = [Number(d.lat), Number(d.lng)]
     marcadorDestino = L.marker(p, {
       interactive: false,
-      icon: L.divIcon({ className: 'dest-pin', html: '<span></span>', iconSize: [28, 28], iconAnchor: [14, 14] }),
+      zIndexOffset: 800,
+      icon: dados.tipo_destino === 'ponto_seguranca'
+        ? iconeSeguranca(' sp--destino')
+        : L.divIcon({ className: 'dest-pin', html: '<span></span>', iconSize: [28, 28], iconAnchor: [14, 14] }),
     }).addTo(map)
     pontosRota.push(p)
   }
@@ -416,12 +818,16 @@ function focarPasso(animar = true) {
       L.polyline(trecho, { color: '#ffffff', weight: 11, opacity: 0.95, interactive: false }),
       L.polyline(trecho, { color: css('--accent') || '#3B82F6', weight: 6, opacity: 1, interactive: false }),
     ]).addTo(map)
+    // Na simulação a câmera já acompanha a bolinha quadro a quadro
+    if (simulando.value) return
     if (!seguindoGps.value) marcadorOrigem?.setLatLng(trecho[0])
     map.flyToBounds(L.latLngBounds(trecho), opcoes)
   } else if (chegou.value && resultado.value?.destino) {
     const d = [Number(resultado.value.destino.lat), Number(resultado.value.destino.lng)]
-    if (!seguindoGps.value) marcadorOrigem?.setLatLng(d)
-    map.flyTo(d, 17, { animate: animar, duration: 0.8 })
+    // Sem teletransportar a bolinha: mostra onde ela parou e o destino juntos
+    const aqui = marcadorOrigem?.getLatLng()
+    if (aqui) map.flyToBounds(L.latLngBounds([aqui, d]), { ...opcoes, maxZoom: 17 })
+    else map.flyTo(d, 17, { animate: animar, duration: 0.8 })
   }
 }
 
@@ -436,7 +842,8 @@ async function iniciarNavegacao() {
   await nextTick()
   focarPasso(false)
   try { travaTela = await navigator.wakeLock?.request('screen') } catch { /* sem suporte */ }
-  // Só segue o GPS quando a partida veio do GPS real (na simulação o visitante não anda)
+  // Partida pelo GPS real: os passos avançam conforme a pessoa anda.
+  // Qualquer outra partida (simulada, marcada no mapa, ponto escolhido): o percurso avança sozinho.
   if (fonteOrigem.value === 'gps' && navigator.geolocation) {
     seguindoGps.value = true
     idSeguir = navigator.geolocation.watchPosition(pos => {
@@ -447,25 +854,95 @@ async function iniciarNavegacao() {
       restanteM.value = Math.min(restanteM.value, distanciaRestante(lat, lng))
       if (restanteM.value < 30) chegou.value = true
       else atualizarPassoPorDistancia()
-    }, () => { seguindoGps.value = false }, { enableHighAccuracy: true, maximumAge: 5000 })
+    }, () => {
+      // GPS parou de responder no meio do caminho: continua sozinho a partir de onde estava
+      if (!navegando.value || !seguindoGps.value) return
+      seguindoGps.value = false
+      if (idSeguir != null) navigator.geolocation.clearWatch(idSeguir)
+      idSeguir = null
+      iniciarSimulacao()
+    }, { enableHighAccuracy: true, maximumAge: 5000 })
+  } else {
+    iniciarSimulacao()
   }
 }
 
-function proximo() {
-  if (passoAtual.value + 1 >= passos.value.length) { chegou.value = true; restanteM.value = 0; return }
-  restanteM.value = Math.max(0, restanteM.value - (passo.value.distancia_m || 0))
-  passoAtual.value++
+/**
+ * Percorre a linha da rota em ritmo acelerado (20 s a 75 s no total) para a
+ * demonstração: move o marcador, desconta a distância e troca os passos sozinho.
+ */
+function iniciarSimulacao() {
+  pararSimulacao()
+  const linha = linhaDaRota()
+  const total = resultado.value?.rota?.distancia_m || 0
+  if (linha.pts.length < 2 || !total) return
+  const duracaoS = Math.min(75, Math.max(20, (resultado.value.rota.duracao_s || 0) / 20))
+  let fracao = Math.max(0, 1 - restanteM.value / total)
+  let anterior = performance.now()
+  let ultimoTexto = 0
+  simulando.value = true
+  pausado.value = false
+  marcadorOrigem?.setLatLng(pontoNaFracao(linha, fracao).latlng)
+  map?.setZoom(17, { animate: false })
+  centralizarNoMarcador()
+
+  const quadro = agora => {
+    if (!navegando.value || chegou.value) return pararSimulacao()
+    // Limite de 1 s: se o navegador desacelerar os quadros, o tempo da simulação continua certo
+    const dt = Math.min(1, (agora - anterior) / 1000)
+    anterior = agora
+    if (!pausado.value) {
+      fracao = Math.min(1, fracao + dt / duracaoS)
+      marcadorOrigem?.setLatLng(pontoNaFracao(linha, fracao).latlng)
+      centralizarNoMarcador()
+      // Textos (distância e passo) atualizam 4x por segundo; a bolinha anda em todo quadro
+      if (agora - ultimoTexto > 250 || fracao >= 1) {
+        ultimoTexto = agora
+        restanteM.value = total * (1 - fracao)
+        passoAtual.value = Math.max(passoAtual.value, passoNaFracao(fracao))
+      }
+      if (fracao >= 1) { restanteM.value = 0; chegou.value = true; return pararSimulacao() }
+    }
+    relogioSimulacao = requestAnimationFrame(quadro)
+  }
+  relogioSimulacao = requestAnimationFrame(quadro)
 }
 
-function passoAnterior() {
-  if (passoAtual.value === 0) return
-  passoAtual.value--
-  restanteM.value = Math.min(resultado.value.rota.distancia_m, restanteM.value + (passo.value.distancia_m || 0))
+/** Passo em que a bolinha está, pela mesma divisão da linha usada no destaque azul do passo. */
+function passoNaFracao(f) {
+  const dist = passos.value.map(p => p.distancia_m || 0)
+  const soma = dist.reduce((a, b) => a + b, 0)
+  if (!soma) return 0
+  let acumulado = 0
+  for (let i = 0; i < dist.length; i++) {
+    acumulado += dist[i]
+    if (f * soma < acumulado) return i
+  }
+  return dist.length - 1
+}
+
+/** Mantém a bolinha no meio da área livre do mapa (entre o cartão do passo e o rodapé). */
+function centralizarNoMarcador() {
+  if (!map || !marcadorOrigem) return
+  const tam = map.getSize()
+  const topo = navTopEl.value?.offsetHeight || 0
+  const baixo = navBottomEl.value?.offsetHeight || 0
+  const alvo = L.point(tam.x / 2, (topo + tam.y - baixo) / 2)
+  const d = map.latLngToContainerPoint(marcadorOrigem.getLatLng()).subtract(alvo)
+  if (Math.abs(d.x) + Math.abs(d.y) > 0.5) map.panBy(d, { animate: false })
+}
+
+function pararSimulacao() {
+  if (relogioSimulacao) cancelAnimationFrame(relogioSimulacao)
+  relogioSimulacao = null
+  simulando.value = false
+  pausado.value = false
 }
 
 function encerrarNavegacao() {
   camadaPasso?.remove()
   camadaPasso = null
+  pararSimulacao()
   navegando.value = false
   seguindoGps.value = false
   if (idSeguir != null) navigator.geolocation.clearWatch(idSeguir)
@@ -600,6 +1077,19 @@ function tentarDeNovo() {
   else calcular()
 }
 
+function enquadrarPerigo() {
+  const pts = pontosEmAlerta.value.map(p => [Number(p.latitude), Number(p.longitude)]).filter(([a, b]) => valido(a, b))
+  if (!map || !pts.length) return
+  const celular = window.innerWidth < 760
+  map.fitBounds(pts, { paddingTopLeft: [celular ? 30 : 420, 80], paddingBottomRight: [40, celular ? (sheetEl.value?.offsetHeight || 0) + 30 : 40], maxZoom: 15 })
+}
+
+// Os níveis e a lista chegam depois do mapa: enquadra de novo quando os pontos em perigo
+// mudam ou quando a gaveta termina de carregar (a altura dela muda o espaço livre do mapa)
+watch([() => pontosEmAlerta.value.map(p => p.id).join(','), carregandoZonas], () => {
+  if (modoPerigo && !origem.value && !carregandoZonas.value && map) nextTick(enquadrarPerigo)
+})
+
 /** Ordem: link com lat/lng → localização simulada → GPS → ponto escolhido. */
 async function definirOrigemInicial() {
   const lat = Number(route.query.lat), lng = Number(route.query.lng)
@@ -608,6 +1098,7 @@ async function definirOrigemInicial() {
   if (local) return definirOrigem(local.lat, local.lng, 'simulada')
   const fLat = Number(route.query.foco_lat), fLng = Number(route.query.foco_lng)
   if (route.query.auto === '1' && valido(fLat, fLng)) return definirOrigem(fLat + 0.0008, fLng + 0.0008, 'ponto')
+  if (modoPerigo) return // a pessoa veio ver quais rios estão em risco; o GPS fica no botão
   const ok = await usarGps()
   if (!ok && pontoFoco.value) partirDoPonto()
 }
@@ -624,7 +1115,14 @@ onMounted(async () => {
   tiles()
   camadaZonas = L.layerGroup().addTo(map)
   camadaRota = L.layerGroup().addTo(map)
-  map.on('click', e => { if (!navegando.value && (escolhendo.value || !resultado.value)) definirOrigem(e.latlng.lat, e.latlng.lng, 'mapa') })
+  camadaBandeiras = L.layerGroup().addTo(map)
+  camadaBloqueios = L.layerGroup().addTo(map)
+  camadaSeguranca = L.layerGroup().addTo(map)
+  // A bolinha azul de partida fica acima das bandeiras (markerPane = 600)
+  map.createPane('origem').style.zIndex = 650
+  map.getPane('origem').style.pointerEvents = 'none'
+  map.on('click', e => cliqueNoMapa(e.latlng))
+  desenharBandeiras()
 
   carregarPontos()
   const zonasProntas = carregarZonas(true, true)
@@ -632,7 +1130,11 @@ onMounted(async () => {
   await zonasProntas
   await origemPronta
   if (!descartado && origem.value && !resultado.value && !ocupado.value) calcular()
-  poller = setInterval(() => carregarZonas(), 60000)
+  atualizarBloqueios()
+  carregarPontosSeguranca()
+  poller = setInterval(() => { carregarZonas(); carregarPontosSeguranca() }, 60000)
+  pollerBloqueios = setInterval(atualizarBloqueios, INTERVALO_BLOQUEIOS_MS)
+  document.addEventListener('visibilitychange', aoVoltarParaAba)
 })
 
 onUnmounted(() => {
@@ -640,7 +1142,12 @@ onUnmounted(() => {
   descartado = true
   controlador?.abort()
   clearInterval(poller)
-  map?.remove()
+  clearInterval(pollerBloqueios)
+  document.removeEventListener('visibilitychange', aoVoltarParaAba)
+  bandeiras.clear()
+  marcadoresBloqueio.clear()
+  marcadorNovoBloqueio = null
+  destruirMapa(map)
   map = null
 })
 </script>
@@ -668,9 +1175,44 @@ onUnmounted(() => {
 .escape-hint {
   position: absolute; z-index: 600; top: 70px; left: 50%; transform: translateX(-50%);
   padding: 10px 16px; border-radius: var(--radius-full);
-  background: var(--accent); color: #fff; font-weight: 700; font-size: var(--fs-sm);
+  background: var(--accent-solid); color: #fff; font-weight: 700; font-size: var(--fs-sm);
   box-shadow: var(--shadow-lg); pointer-events: none; white-space: nowrap;
 }
+.escape-hint--bloqueio { background: var(--risk-medium-solid); color: #111; }
+
+/* Botão "Reportar bloqueio" (abaixo do zoom) */
+.report-btn {
+  position: absolute; z-index: 650; top: 92px; right: 10px;
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 44px; padding: 0 14px; border-radius: var(--radius-full);
+  background: var(--risk-medium-solid); color: #111; border: 2px solid rgba(0,0,0,.15);
+  font-weight: 800; font-size: var(--fs-sm); box-shadow: var(--shadow-md);
+}
+.report-btn--on { background: var(--bg-card); color: var(--text-primary); border-color: var(--border); }
+
+/* Bloqueios de rua no mapa */
+:deep(.bloqueio-pin) { background: none; border: 0; }
+:deep(.bloqueio) {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 9px;
+  background: var(--risk-medium-solid); color: #111; border: 3px solid #fff;
+  box-shadow: 0 3px 10px rgba(0,0,0,.45); cursor: pointer; transition: transform var(--transition-fast);
+}
+:deep(.bloqueio-pin:hover .bloqueio), :deep(.bloqueio--on) { transform: scale(1.15); }
+:deep(.bloqueio--on) { outline: 3px solid var(--accent); outline-offset: 2px; }
+:deep(.bloqueio--novo) { border-style: dashed; animation: bloqueio-pulo .9s ease-in-out infinite alternate; }
+@keyframes bloqueio-pulo { from { transform: translateY(0); } to { transform: translateY(-5px); } }
+.sheet-info { font-size: var(--fs-sm); color: var(--text-secondary); display: flex; align-items: center; gap: 6px; }
+.perigo { display: flex; flex-direction: column; gap: 6px; padding: 12px; margin-bottom: 6px; border-radius: var(--radius-lg); background: var(--risk-high-bg); border: 1px solid var(--risk-high); }
+.perigo-titulo { display: flex; align-items: center; gap: 8px; color: var(--risk-high-text); font-size: var(--fs-md); }
+.perigo-lista { list-style: none; padding: 0; margin: 4px 0 0; display: flex; flex-direction: column; gap: 6px; }
+.perigo-item {
+  width: 100%; min-height: 48px; padding: 8px 12px; border-radius: var(--radius-md);
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; text-align: left;
+  background: var(--bg-card); color: var(--text-primary); border: 1px solid var(--border);
+}
+.perigo-item span { display: flex; flex-direction: column; }
+.perigo-item small { color: var(--text-secondary); font-size: var(--fs-xs); }
+.perigo-item:hover { border-color: var(--risk-high); transform: none; }
 
 /* Cartão */
 .sheet {
@@ -720,27 +1262,38 @@ onUnmounted(() => {
 
 /* Navegação */
 .nav-top, .nav-bottom {
-  position: absolute; z-index: 800; left: 14px; right: 14px;
-  display: flex; flex-direction: column; gap: 6px;
-  padding: 18px; border-radius: var(--radius-2xl);
-  box-shadow: var(--shadow-xl);
+  position: absolute; z-index: 800; left: 10px; right: 10px;
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 10px 14px; border-radius: var(--radius-xl);
+  box-shadow: var(--shadow-lg);
 }
-.nav-top { top: 14px; background: var(--accent); color: #fff; }
+.nav-top { top: 10px; background: var(--accent-solid); color: #fff; }
 /* No modo navegação o cartão do passo ocupa o topo: esconde o zoom e as dicas do mapa */
 .escape--nav :deep(.leaflet-control-zoom), .escape--nav :deep(.leaflet-tooltip) { display: none; }
 .nav-top--ok { background: var(--risk-low); }
-.nav-step { font-size: var(--fs-sm); font-weight: 700; opacity: .85; text-transform: uppercase; letter-spacing: .05em; }
-.nav-instr { font-size: var(--fs-xl); line-height: 1.2; font-weight: 800; }
-.nav-dist { font-size: var(--fs-lg); font-weight: 700; }
-.nav-next { font-size: var(--fs-sm); opacity: .9; }
-.nav-bottom { bottom: calc(14px + env(safe-area-inset-bottom)); background: var(--bg-card); border: 1px solid var(--border); gap: 10px; }
-.nav-remain { font-size: var(--fs-md); color: var(--text-secondary); }
+.nav-row { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.nav-step { font-size: var(--fs-xs); font-weight: 700; opacity: .85; text-transform: uppercase; letter-spacing: .05em; }
+.nav-instr { font-size: var(--fs-md); line-height: 1.25; font-weight: 800; }
+.nav-dist { font-size: var(--fs-sm); font-weight: 800; }
+.nav-next { font-size: var(--fs-xs); opacity: .85; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-top--ok .nav-next { white-space: normal; }
+.nav-bottom {
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  flex-direction: row; align-items: center; gap: 10px;
+  background: var(--bg-card); border: 1px solid var(--border);
+}
+.nav-info { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.nav-remain { font-size: var(--fs-sm); color: var(--text-secondary); }
 .nav-remain b { color: var(--text-primary); }
-.nav-hint { font-size: var(--fs-xs); color: var(--text-muted); }
-.nav-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.nav-btns .btn { min-height: 56px; font-size: var(--fs-lg); }
+.nav-hint { font-size: var(--fs-xs); color: var(--text-muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-icon {
+  width: 40px; height: 40px; flex-shrink: 0; padding: 0; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent); border: 1px solid var(--border-accent);
+}
+.nav-end { flex-shrink: 0; min-height: 40px; }
 @media (min-width: 760px) {
-  .nav-top, .nav-bottom { left: 50%; right: auto; width: 460px; transform: translateX(-50%); }
+  .nav-top, .nav-bottom { left: 50%; right: auto; width: 380px; transform: translateX(-50%); }
 }
 .tone--alto { color: var(--risk-high-text); }
 .tone--medio { color: var(--risk-medium-text); }
@@ -751,6 +1304,69 @@ onUnmounted(() => {
   background: var(--risk-low); border: 4px solid #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4);
 }
 :deep(.leaflet-control-attribution) { font-size: 10px; }
+
+/* Pontos de segurança da Defesa Civil */
+:deep(.sp-pin) { background: none; border: 0; }
+:deep(.sp) {
+  display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%;
+  background: var(--risk-low); color: #fff; border: 3px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.45);
+  cursor: pointer; transition: transform var(--transition-fast);
+}
+:deep(.sp-pin:hover .sp), :deep(.sp--on) { transform: scale(1.15); }
+:deep(.sp--on) { outline: 3px solid var(--accent); outline-offset: 2px; }
+:deep(.sp--destino) { width: 40px; height: 40px; box-shadow: 0 0 0 6px rgba(16, 185, 129, .3), 0 3px 10px rgba(0,0,0,.45); }
+.seg-flag { background: var(--risk-low); }
+.seg-info { font-size: var(--fs-sm); color: var(--text-secondary); line-height: 1.45; }
+.seg-info b { color: var(--text-primary); }
+.dc-badge {
+  align-self: flex-start; display: inline-flex; align-items: center; gap: 5px; margin-top: 4px;
+  padding: 3px 9px; border-radius: var(--radius-full);
+  background: var(--risk-low-bg); color: var(--risk-low-text); font-size: var(--fs-xs); font-weight: 700;
+}
+.sheet-dest-sub { font-size: var(--fs-sm); color: var(--text-secondary); }
+:deep(.origem-pin) { background: none; border: 0; }
+:deep(.origem-pin span) {
+  display: block; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--accent); border: 4px solid #fff; box-shadow: 0 0 0 6px rgba(59, 130, 246, .25), 0 2px 8px rgba(0,0,0,.45);
+}
+
+/* Bandeiras dos pontos de risco */
+:deep(.flag-pin) { background: none; border: 0; }
+:deep(.flag) {
+  position: relative; display: grid; place-items: center;
+  width: 36px; height: 36px; border-radius: 50% 50% 50% 0; transform: rotate(-45deg);
+  background: var(--risk-low); color: #fff;
+  border: 3px solid #fff; box-shadow: 0 3px 10px rgba(0,0,0,.45);
+  cursor: pointer; transition: transform var(--transition-fast);
+}
+:deep(.flag svg) { transform: rotate(45deg); }
+:deep(.flag--medio) { background: var(--risk-medium-solid); }
+:deep(.flag--alto) { background: var(--risk-high); animation: flag-pulse 1.6s ease-out infinite; }
+:deep(.flag--on) { transform: rotate(-45deg) scale(1.18); outline: 3px solid var(--accent); outline-offset: 2px; }
+:deep(.flag-pin:hover .flag), :deep(.flag-pin:focus-visible .flag) { transform: rotate(-45deg) scale(1.12); }
+@keyframes flag-pulse {
+  0% { box-shadow: 0 0 0 0 rgba(220, 38, 38, .6), 0 3px 10px rgba(0,0,0,.45); }
+  100% { box-shadow: 0 0 0 16px rgba(220, 38, 38, 0), 0 3px 10px rgba(0,0,0,.45); }
+}
+
+/* Cartão do ponto de risco */
+.ponto-head { display: flex; align-items: flex-start; gap: 12px; }
+.ponto-flag { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; color: #fff; background: var(--risk-low); }
+.ponto-flag.flag--medio { background: var(--risk-medium-solid); }
+.ponto-flag.flag--alto { background: var(--risk-high); }
+.ponto-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.ponto-title small { font-size: var(--fs-xs); color: var(--text-muted); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; }
+.ponto-title strong { font-size: var(--fs-lg); line-height: 1.25; }
+.ponto-title span { font-size: var(--fs-sm); color: var(--text-secondary); }
+.ponto-close {
+  width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; padding: 0;
+  display: grid; place-items: center;
+  background: var(--bg-elevated); color: var(--text-secondary); border: 1px solid var(--border);
+}
+.ponto-close:hover { color: var(--text-primary); }
+.ponto-pill { align-self: flex-start; }
+.ponto-more { align-self: center; font-size: var(--fs-sm); font-weight: 700; color: var(--accent); text-decoration: none; padding: 4px; }
+.ponto-more:hover { text-decoration: underline; }
 .pick { min-height: var(--tap); }
 /* Mapa escuro sem chave de API: inverte as cores dos blocos do OpenStreetMap */
 :global([data-theme='dark'] .escape .leaflet-tile-pane) { filter: invert(1) hue-rotate(180deg) brightness(.9) contrast(.9) saturate(.6); }
@@ -766,11 +1382,13 @@ onUnmounted(() => {
     border-bottom: 0;
     padding: 12px 16px calc(16px + env(safe-area-inset-bottom));
   }
+  .sheet--ponto { max-height: 72%; }
+  .escape-hint { top: 146px; }
   .sheet-dest-icon { width: 36px; height: 36px; }
   .sheet-dest strong { font-size: var(--fs-md); }
   .sheet-metrics b { font-size: var(--fs-lg); }
   .more { padding-top: 4px; }
   .sheet::before { content: ''; align-self: center; width: 40px; height: 4px; border-radius: 4px; background: var(--border); flex-shrink: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .spinner { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .spinner, :deep(.flag--alto), :deep(.bloqueio--novo) { animation: none; } }
 </style>

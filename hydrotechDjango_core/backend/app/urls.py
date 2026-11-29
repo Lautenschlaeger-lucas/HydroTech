@@ -2,6 +2,8 @@ from django.contrib import admin
 from django.urls import path, include
 from rest_framework_simplejwt.views import TokenRefreshView
 from rota_fuga.views import rota_fuga, zonas_risco, status as rota_status
+from rota_fuga.bloqueios import BloqueioListCreateView, BloqueioConfirmarView, BloqueioLiberarView
+from rota_fuga.seguranca import PontoSegurancaListCreateView, PontoSegurancaDetailView
 from usuarios.views import (
     UsuarioCreatedListView,
     UsuarioRetriveUpdateDestroyView,
@@ -28,6 +30,11 @@ urlpatterns = [
     path('rota-fuga', rota_fuga, name='rota-fuga'),
     path('zonas-risco', zonas_risco, name='zonas-risco'),
     path('status', rota_status, name='rota-status'),
+    path('bloqueios/', BloqueioListCreateView.as_view(), name='bloqueios'),
+    path('bloqueios/<int:pk>/confirmar/', BloqueioConfirmarView.as_view(), name='bloqueio-confirmar'),
+    path('bloqueios/<int:pk>/liberar/', BloqueioLiberarView.as_view(), name='bloqueio-liberar'),
+    path('pontos-seguranca/', PontoSegurancaListCreateView.as_view(), name='pontos-seguranca'),
+    path('pontos-seguranca/<int:pk>/', PontoSegurancaDetailView.as_view(), name='ponto-seguranca-detail'),
     path('admin/', admin.site.urls),
     path('usuarios/', UsuarioCreatedListView.as_view(), name='usuario-list-create'),
     path('usuarios/<int:pk>/', UsuarioRetriveUpdateDestroyView.as_view(), name='usuario-detail-view'),

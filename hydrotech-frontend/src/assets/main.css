@@ -29,8 +29,11 @@
   --text-dim:       #2A4A6A;
 
   /* Brand / Accent */
-  --accent:           #3B82F6;
+  --accent:           #4A8CF7;   /* texto e links azuis ≥ 4,5:1 sobre os cards */
   --accent-hover:     #2563EB;
+  /* Fundo de botões/abas com texto branco: #2563EB dá 5,2:1 (o --accent dá só 3,7:1) */
+  --accent-solid:       #2563EB;
+  --accent-solid-hover: #1D4ED8;
   --accent-soft:      rgba(59, 130, 246, 0.12);
   --accent-dark:      #1E3A5F;
   --accent-gradient:  linear-gradient(135deg, #3B82F6 0%, #1D4ED8 100%);
@@ -360,6 +363,8 @@ tbody tr:last-child td { border-bottom: none; }
   --text-dim: #94A3B8;
   --accent: #0284C7;
   --accent-hover: #0369A1;
+  --accent-solid: #0369A1;
+  --accent-solid-hover: #075985;
   --accent-soft: rgba(2, 132, 199, 0.1);
   --accent-dark: #E0F2FE;
   --accent-gradient: linear-gradient(135deg, #0284C7 0%, #0369A1 100%);
@@ -418,14 +423,14 @@ tbody tr:last-child td { border-bottom: none; }
   cursor: pointer;
 }
 .btn:hover:not(:disabled) { transform: translateY(-1px); }
-.btn--primary { background: var(--accent); color: var(--on-accent); }
-.btn--primary:hover:not(:disabled) { background: var(--accent-hover); }
+.btn--primary { background: var(--accent-solid); color: var(--on-accent); }
+.btn--primary:hover:not(:disabled) { background: var(--accent-solid-hover); }
 .btn--danger  { background: var(--emergency); color: #fff; }
 .btn--danger:hover:not(:disabled) { background: var(--emergency-hover); }
 .btn--ghost   { background: transparent; border-color: var(--border); color: var(--text-primary); }
 .btn--ghost:hover:not(:disabled) { border-color: var(--border-accent); background: var(--accent-soft); }
 .btn--lg      { min-height: 60px; font-size: var(--fs-lg); padding: 0 28px; border-radius: var(--radius-xl); }
-.btn--sm      { min-height: 38px; padding: 0 14px; font-size: var(--fs-sm); border-radius: var(--radius-md); }
+.btn--sm      { min-height: 44px; padding: 0 14px; font-size: var(--fs-sm); border-radius: var(--radius-md); }
 .btn--block   { width: 100%; }
 
 /* Status de risco: sempre cor + ícone + texto (nunca só cor) */
@@ -443,6 +448,10 @@ tbody tr:last-child td { border-bottom: none; }
 .risk-pill--baixo { background: var(--risk-low-bg);    color: var(--risk-low-text); }
 .risk-pill--medio { background: var(--risk-medium-bg); color: var(--risk-medium-text); }
 .risk-pill--alto  { background: var(--risk-high-bg);   color: var(--risk-high-text); }
+
+/* Mapas: botões de zoom do Leaflet com área de toque de 44px */
+.leaflet-control-zoom a.leaflet-control-zoom-in,
+.leaflet-control-zoom a.leaflet-control-zoom-out { width: 44px !important; height: 44px !important; line-height: 44px !important; font-size: 22px !important; }
 
 .sr-only {
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;

@@ -13,8 +13,17 @@
       </router-link>
 
       <!-- Desktop Nav -->
-      <nav class="nav" :class="{ 'nav--open': mobileOpen }">
-        <!-- Minha Conta removido do centro -->
+      <nav id="menu-principal" class="nav" :class="{ 'nav--open': mobileOpen }" aria-label="Menu principal">
+        <!-- Menu do celular: cartão da conta em destaque, no topo -->
+        <router-link v-if="mobileOpen && isLoggedIn" to="/minha-conta" class="mobile-account" @click="closeMobile">
+          <span class="mobile-account-avatar" aria-hidden="true">{{ iniciais }}</span>
+          <span class="mobile-account-info">
+            <strong>{{ userName }}</strong>
+            <small>Minha conta · favoritos e dados</small>
+          </span>
+          <svg class="mobile-account-seta" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg>
+        </router-link>
+
         <a v-if="!isMinimalNav" href="#servicos" class="nav-link" @click="closeMobile">Serviços</a>
         <a v-if="!isMinimalNav" href="#contingencia" class="nav-link" @click="closeMobile">Quem pode usar?</a>
 
@@ -29,9 +38,9 @@
 
         <!-- Atalhos principais (menu do celular) -->
         <template v-if="mobileOpen">
-          <router-link to="/monitoramento" class="nav-link" @click="closeMobile">Seu rio</router-link>
+          <router-link to="/monitoramento" class="nav-link" @click="closeMobile">Rios</router-link>
+          <router-link v-if="isLoggedIn && !isAdmin" :to="{ path: '/monitoramento', query: { favoritos: 1 } }" class="nav-link" @click="closeMobile">Favoritos</router-link>
           <router-link to="/rota-de-fuga" class="nav-link" @click="closeMobile">Rota de fuga</router-link>
-          <router-link v-if="isLoggedIn" to="/minha-conta" class="nav-link" @click="closeMobile">Minha conta</router-link>
           <router-link v-if="isLoggedIn && isAdmin" to="/dashboard" class="nav-link" @click="closeMobile">Painel Admin</router-link>
         </template>
 
@@ -69,7 +78,7 @@
         </template>
 
         <!-- Theme Toggle -->
-        <button class="theme-toggle" @click="toggleTheme" :title="theme === 'dark' ? 'Modo claro' : 'Modo escuro'">
+        <button class="theme-toggle" type="button" @click="toggleTheme" :title="theme === 'dark' ? 'Modo claro' : 'Modo escuro'" :aria-label="theme === 'dark' ? 'Mudar para modo claro' : 'Mudar para modo escuro'">
           <svg v-if="theme === 'dark'" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
             <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
           </svg>
@@ -79,7 +88,7 @@
         </button>
 
         <!-- Hamburger -->
-        <button class="hamburger" :class="{ 'hamburger--open': mobileOpen }" @click="mobileOpen = !mobileOpen">
+        <button class="hamburger" type="button" :class="{ 'hamburger--open': mobileOpen }" :aria-label="mobileOpen ? 'Fechar menu' : 'Abrir menu'" :aria-expanded="mobileOpen" aria-controls="menu-principal" @click="mobileOpen = !mobileOpen">
           <span></span><span></span><span></span>
         </button>
       </div>
@@ -100,6 +109,8 @@ const isMinimalNav = computed(() => route.path !== '/')
 const isLoggedIn = ref(!!localStorage.getItem('user_token'))
 const userName = ref(localStorage.getItem('user_name') || 'Usuário')
 const isAdmin = ref(false)
+/** Iniciais do nome para o avatar do menu do celular (ex.: "Administrador HydroTech" → "AH"). */
+const iniciais = computed(() => userName.value.split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0].toUpperCase()).join('') || '?')
 const mobileOpen = ref(false)
 const isScrolled = ref(false)
 const theme = ref(temaAtual())
@@ -135,6 +146,9 @@ const logout = () => {
   localStorage.removeItem('refresh_token')
   localStorage.removeItem('user_name')
   localStorage.removeItem('user_data')
+  localStorage.removeItem('ht_favs')
+  localStorage.removeItem('ht_alerts')
+  window.dispatchEvent(new Event('storage-update'))
   checkLogin()
   closeMobile()
   router.push('/')
@@ -196,6 +210,7 @@ onUnmounted(() => {
 .brand {
   display: flex;
   align-items: center;
+  min-height: 44px;
   gap: 10px;
   text-decoration: none;
   z-index: 10;
@@ -259,6 +274,7 @@ onUnmounted(() => {
 }
 
 .nav-mobile-auth { display: none; }
+.mobile-account { display: none; }
 
 /* Actions */
 .actions {
@@ -272,7 +288,7 @@ onUnmounted(() => {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background: var(--accent);
+  background: var(--accent-solid);
   color: white;
   padding: 8px 20px;
   border-radius: 8px;
@@ -405,9 +421,9 @@ onUnmounted(() => {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  border-radius: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   color: var(--text-muted);
@@ -422,9 +438,9 @@ onUnmounted(() => {
   flex-direction: column;
   justify-content: center;
   align-items: center;
-  width: 36px;
-  height: 36px;
-  border-radius: 6px;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
   background: var(--bg-tertiary);
   border: 1px solid var(--border);
   gap: 5px;
@@ -446,8 +462,9 @@ onUnmounted(() => {
 .hamburger--open span:nth-child(2) { opacity: 0; transform: scaleX(0); }
 .hamburger--open span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
 
-/* Responsive */
-@media (max-width: 768px) {
+/* Responsive: até 1100px usa o menu ☰ (em telas médias os links do centro
+   ficavam por baixo dos botões da conta logada) */
+@media (max-width: 1100px) {
   .hamburger { display: flex; }
   .btn-admin { display: none; }
 
@@ -477,6 +494,24 @@ onUnmounted(() => {
     justify-content: center;
   }
 
+  .mobile-account {
+    display: flex; align-items: center; gap: 12px;
+    min-height: 72px; padding: 14px 16px; margin-bottom: 12px;
+    border-radius: var(--radius-xl);
+    background: var(--accent-soft); border: 1px solid var(--border-accent);
+    color: var(--text-primary); text-decoration: none;
+  }
+  .mobile-account:hover, .mobile-account.router-link-active { border-color: var(--accent); }
+  .mobile-account-avatar {
+    width: 44px; height: 44px; flex-shrink: 0; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--accent-solid); color: #fff; font-weight: 800; font-size: var(--fs-md);
+  }
+  .mobile-account-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  .mobile-account-info strong { font-size: var(--fs-md); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .mobile-account-info small { font-size: var(--fs-xs); color: var(--text-secondary); }
+  .mobile-account-seta { color: var(--accent); flex-shrink: 0; }
+
   .nav-mobile-auth {
     display: flex;
     flex-direction: column;
@@ -489,7 +524,7 @@ onUnmounted(() => {
   .btn-cta-mobile {
     display: block;
     text-align: center;
-    background: var(--accent);
+    background: var(--accent-solid);
     color: white;
     padding: 14px;
     border-radius: 6px;

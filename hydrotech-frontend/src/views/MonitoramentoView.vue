@@ -1,23 +1,23 @@
 ﻿<template>
   <div class="mon">
     <!-- Alerta ativo: sempre no topo, com atalho direto para a rota -->
-    <router-link v-if="alerta" :to="rotaPara(alerta)" class="mon-alert" role="alert">
+    <router-link v-if="alerta" :to="alerta.link" class="mon-alert" role="alert">
       <RiskIcon nivel="alto" :size="22" />
       <span class="mon-alert-txt">
-        <strong>Perigo de enchente</strong>
-        <span>{{ alerta.descricao }} · {{ alerta.rioNome }}</span>
+        <strong>{{ alerta.titulo }}</strong>
+        <span v-if="alerta.texto">{{ alerta.texto }}</span>
       </span>
-      <span class="mon-alert-cta">Rota de fuga →</span>
+      <span class="mon-alert-cta">{{ alerta.cta }} →</span>
     </router-link>
 
     <div class="mon-wrap">
       <div class="mon-head">
         <h1>Rios monitorados</h1>
-        <div class="tabs" role="tablist" aria-label="Como mostrar os rios">
+        <div v-if="!isDefesaCivil" class="tabs" role="tablist" aria-label="Como mostrar os rios">
           <button type="button" role="tab" :aria-selected="modo === 'todos'" :class="{ on: modo === 'todos' }" @click="mudarModo('todos')">Todos os rios</button>
-          <button type="button" role="tab" :aria-selected="modo === 'perto'" :class="{ on: modo === 'perto' }" @click="mudarModo('perto')">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z" /><circle cx="12" cy="10" r="3" /></svg>
-            Perto de mim
+          <button type="button" role="tab" :aria-selected="modo === 'favoritos'" :class="{ on: modo === 'favoritos' }" @click="mudarModo('favoritos')">
+            <svg width="16" height="16" viewBox="0 0 24 24" :fill="modo === 'favoritos' ? 'currentColor' : 'none'" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+            Favoritos<span v-if="isLoggedIn && favoritos.length" class="tab-count">{{ favoritos.length }}</span>
           </button>
         </div>
       </div>
@@ -36,119 +36,104 @@
         <button class="btn btn--primary" type="button" @click="recarregar">Tentar de novo</button>
       </div>
 
-      <template v-else>
-        <!-- ═══ PERTO DE MIM: aguardando / bloqueado ═══ -->
-        <div v-if="modo === 'perto' && !localizacao" class="mine-card mine-card--empty">
-          <template v-if="gpsStatus === 'buscando'">
-            <span class="spinner" aria-hidden="true"></span>
-            <p class="mine-empty-title">Aguardando sua localização…</p>
-            <p>Se o navegador perguntar, toque em <b>Permitir</b>.</p>
-          </template>
-          <template v-else>
-            <p class="mine-empty-title">{{ gpsStatus === 'negado' || gpsStatus === 'timeout' ? 'Não conseguimos sua localização' : 'Encontre o rio mais perto de você' }}</p>
-            <p v-if="gpsStatus === 'negado'">A localização está bloqueada no navegador. Libere no ícone ao lado do endereço do site ou escolha seu rio na lista abaixo.</p>
-            <p v-else-if="gpsStatus === 'timeout'">O GPS demorou para responder. Tente de novo ou escolha seu rio na lista abaixo.</p>
-            <button class="btn btn--primary btn--lg btn--block" type="button" @click="pedirGps">
-              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="3" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /><circle cx="12" cy="12" r="8" /></svg>
-              Usar minha localização
-            </button>
-          </template>
+      <!-- ═══ FAVORITOS ═══ -->
+      <template v-else-if="modo === 'favoritos'">
+        <div v-if="!isLoggedIn" class="mine-card">
+          <ContaNecessaria titulo="Entre na sua conta para ver seus rios favoritos" />
         </div>
 
-        <!-- ═══ SEU RIO (mais perto, escolhido ou favorito) ═══ -->
-        <section v-if="meuPonto" class="mine" aria-labelledby="mine-title">
-          <div class="mine-head">
-            <h2 id="mine-title">Seu rio</h2>
-            <p class="mine-where">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z" /><circle cx="12" cy="10" r="3" /></svg>
-              {{ textoOrigem }}
-            </p>
-          </div>
+        <div v-else-if="!favoritos.length" class="mine-card mine-card--empty">
+          <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" /></svg>
+          <p class="mine-empty-title">Você ainda não tem favoritos</p>
+          <p>Em "Todos os rios", abra um ponto e toque em <b>Favoritar</b>. Ele vai aparecer aqui.</p>
+          <button class="btn btn--primary" type="button" @click="mudarModo('todos')">Ver todos os rios</button>
+        </div>
 
-          <article class="mine-card" :class="'mine-card--' + meuRisco.nivel">
+        <section v-else class="mine" aria-label="Seus rios favoritos">
+          <article v-for="p in favoritos" :key="p.id" class="mine-card" :class="'mine-card--' + statusDe(p).nivel" :id="'ponto-' + p.id">
             <div class="mine-status">
-              <span class="mine-status-icon"><RiskIcon :nivel="meuRisco.nivel" :size="30" /></span>
+              <span class="mine-status-icon"><RiskIcon :nivel="statusDe(p).nivel" :size="30" /></span>
               <div>
-                <p class="mine-status-title">{{ meuRisco.titulo }}</p>
-                <p class="mine-status-text">{{ meuRisco.frase }}</p>
+                <p class="mine-status-title">{{ statusDe(p).titulo }}</p>
+                <p class="mine-status-text">{{ statusDe(p).frase }}</p>
               </div>
             </div>
 
             <div class="mine-place">
-              <h3>{{ meuPonto.descricao }}</h3>
-              <p>{{ meuPonto.rioNome }} · {{ meuPonto.cidade }}/{{ meuPonto.estado }}</p>
+              <h3>{{ p.descricao }}</h3>
+              <p>{{ p.rioNome }} · {{ p.cidade }}/{{ p.estado }}</p>
             </div>
 
-            <RiverChart :ponto="meuPonto" :altura="200" sem-risco />
+            <RiverChart :ponto="p" :altura="180" sem-risco />
 
-            <router-link :to="rotaPara(meuPonto)" class="btn btn--lg btn--block" :class="meuRisco.nivel === 'baixo' ? 'btn--primary' : 'btn--danger'">
+            <router-link :to="rotaPara(p)" class="btn btn--lg btn--block" :class="statusDe(p).nivel === 'baixo' ? 'btn--primary' : 'btn--danger'">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="5" r="2.5" /><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" /></svg>
               Ver rota de fuga
             </router-link>
 
             <div class="mine-actions">
-              <PontoAcoes :ponto="meuPonto" />
-              <button class="btn btn--ghost btn--sm" type="button" :aria-expanded="geminiAberto === meuPonto.rioId" @click="alternarGemini(meuPonto.rioId)">Sobre o rio</button>
-              <button v-if="escolhidoId === meuPonto.id" class="btn btn--ghost btn--sm" type="button" @click="limparEscolha">Trocar</button>
+              <PontoAcoes :ponto="p" />
+              <button class="btn btn--ghost btn--sm" type="button" :aria-expanded="geminiAberto === p.id" @click="alternarGemini(p.id)">Sobre o rio</button>
             </div>
-            <GeminiPainel v-if="geminiAberto === meuPonto.rioId" :rio-id="meuPonto.rioId" />
+            <GeminiPainel v-if="geminiAberto === p.id" :rio-id="p.rioId" />
           </article>
         </section>
-
-        <!-- ═══ TODOS OS RIOS ═══ -->
-        <section class="all" aria-labelledby="all-title">
-          <div class="all-head">
-            <h2 id="all-title">{{ modo === 'perto' && localizacao ? 'Rios por distância' : 'Todos os rios' }} <span class="all-count">{{ grupos.length }}</span></h2>
-            <select v-if="cidades.length > 1" v-model="filtroCidade" class="all-filter" aria-label="Filtrar por cidade">
-              <option value="">Todas as cidades</option>
-              <option v-for="c in cidades" :key="c" :value="c">{{ c }}</option>
-            </select>
-          </div>
-
-          <p v-if="!grupos.length" class="mine-card mine-card--empty">Nenhum rio cadastrado ainda.</p>
-
-          <ul class="rivers">
-            <li v-for="g in grupos" :key="g.rio.id" class="river" :class="'river--' + g.pior.nivel">
-              <div class="river-head">
-                <span class="river-icon" :class="'tone--' + g.pior.nivel">
-                  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /></svg>
-                </span>
-                <div class="river-info">
-                  <h3>{{ g.rio.nome }}</h3>
-                  <small>{{ g.rio.cidade }}/{{ g.rio.estado }}<template v-if="g.distancia != null"> · {{ formatarDistancia(g.distancia) }}</template></small>
-                </div>
-                <RiskPill v-if="g.pontos.length" :risco="g.pior" />
-              </div>
-
-              <p v-if="!g.pontos.length" class="river-empty">Nenhum ponto de monitoramento cadastrado neste rio.</p>
-              <ul v-else class="all-list">
-                <li v-for="p in g.pontos" :key="p.id" class="row" :class="{ 'row--open': aberto === p.id }" :id="'ponto-' + p.id">
-                  <button class="row-btn" type="button" :aria-expanded="aberto === p.id" @click="aberto = aberto === p.id ? null : p.id">
-                    <span class="row-icon" :class="'tone--' + statusDe(p).nivel"><RiskIcon :nivel="statusDe(p).nivel" :size="22" /></span>
-                    <span class="row-info">
-                      <strong>{{ p.descricao }}</strong>
-                      <small v-if="distanciaDe(p) != null">{{ formatarDistancia(distanciaDe(p)) }} de você</small>
-                    </span>
-                    <span class="row-level">
-                      <b :class="'tone--' + statusDe(p).nivel">{{ statusDe(p).rotulo }}</b>
-                      <small>{{ formatarNivel(nivelAtual(p)) }}</small>
-                    </span>
-                    <svg class="row-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-                  </button>
-                  <div v-if="aberto === p.id" class="row-body">
-                    <RiverChart :ponto="p" :altura="170" compacto />
-                    <div class="row-actions">
-                      <router-link :to="rotaPara(p)" class="btn btn--primary btn--sm">Rota de fuga</router-link>
-                      <button class="btn btn--ghost btn--sm" type="button" @click="escolher(p)">Este é o meu rio</button>
-                      <PontoAcoes :ponto="p" />
-                    </div>
-                  </div>
-                </li>
-              </ul>
-            </li>
-          </ul>
-        </section>
       </template>
+
+      <!-- ═══ TODOS OS RIOS ═══ -->
+      <section v-else class="all" aria-labelledby="all-title">
+        <div class="all-head">
+          <h2 id="all-title">Todos os rios <span class="all-count">{{ grupos.length }}</span></h2>
+          <select v-if="cidades.length > 1" v-model="filtroCidade" class="all-filter" aria-label="Filtrar por cidade">
+            <option value="">Todas as cidades</option>
+            <option v-for="c in cidades" :key="c" :value="c">{{ c }}</option>
+          </select>
+        </div>
+
+        <p v-if="!grupos.length" class="mine-card mine-card--empty">Nenhum rio cadastrado ainda.</p>
+
+        <ul class="rivers">
+          <li v-for="g in grupos" :key="g.rio.id" class="river" :class="'river--' + g.pior.nivel">
+            <div class="river-head">
+              <span class="river-icon" :class="'tone--' + g.pior.nivel">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /></svg>
+              </span>
+              <div class="river-info">
+                <h3>{{ g.rio.nome }}</h3>
+                <small>{{ g.rio.cidade }}/{{ g.rio.estado }}</small>
+              </div>
+              <RiskPill v-if="g.pontos.length" :risco="g.pior" />
+            </div>
+
+            <p v-if="!g.pontos.length" class="river-empty">Nenhum ponto de monitoramento cadastrado neste rio.</p>
+            <ul v-else class="all-list">
+              <li v-for="p in g.pontos" :key="p.id" class="row" :class="{ 'row--open': aberto === p.id }" :id="'ponto-' + p.id">
+                <button class="row-btn" type="button" :aria-expanded="aberto === p.id" @click="aberto = aberto === p.id ? null : p.id">
+                  <span class="row-icon" :class="'tone--' + statusDe(p).nivel"><RiskIcon :nivel="statusDe(p).nivel" :size="22" /></span>
+                  <span class="row-info">
+                    <strong>{{ p.descricao }}</strong>
+                    <small v-if="isLoggedIn && !isDefesaCivil && favs.has(p.id)" class="row-fav">★ Favorito</small>
+                  </span>
+                  <span class="row-level">
+                    <b :class="'tone--' + statusDe(p).nivel">{{ statusDe(p).rotulo }}</b>
+                    <small>{{ formatarNivel(nivelAtual(p)) }}</small>
+                  </span>
+                  <svg class="row-chev" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+                <div v-if="aberto === p.id" class="row-body">
+                  <RiverChart :ponto="p" :altura="170" compacto />
+                  <div class="row-actions">
+                    <router-link :to="rotaPara(p)" class="btn btn--primary btn--sm">Rota de fuga</router-link>
+                    <PontoAcoes :ponto="p" />
+                    <button class="btn btn--ghost btn--sm" type="button" :aria-expanded="geminiAberto === p.id" @click="alternarGemini(p.id)">Sobre o rio</button>
+                  </div>
+                  <GeminiPainel v-if="geminiAberto === p.id" :rio-id="p.rioId" />
+                </div>
+              </li>
+            </ul>
+          </li>
+        </ul>
+      </section>
 
       <p class="mon-note">Protótipo acadêmico · níveis e alertas desta página são simulados · atualiza a cada 5 s{{ horaAtualizacao ? ` · ${horaAtualizacao}` : '' }}</p>
     </div>
@@ -156,99 +141,66 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, watch, nextTick } from 'vue'
+import { computed, onMounted, ref, nextTick } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import RiverChart from '@/components/RiverChart.vue'
 import RiskIcon from '@/components/RiskIcon.vue'
 import RiskPill from '@/components/RiskPill.vue'
 import PontoAcoes from '@/components/PontoAcoes.vue'
 import GeminiPainel from '@/components/GeminiPainel.vue'
-import { useNiveis, formatarNivel, formatarDistancia, distanciaM, RISCO } from '@/composables/useNiveis'
+import ContaNecessaria from '@/components/ContaNecessaria.vue'
+import { useNiveis, formatarNivel, RISCO } from '@/composables/useNiveis'
 import { useFavoritos } from '@/composables/useFavoritos'
+import { useAlertaEnchente } from '@/composables/useAlertaEnchente'
 
 const route = useRoute()
 const router = useRouter()
 const {
-  rios, pontos, carregando, erro, demorando, carregar, statusDe, nivelAtual,
-  localizacao, gpsStatus, pedirGps, pontosPorDistancia, pontosEmAlerta, ultimaAtualizacao,
+  rios, pontos, carregando, erro, demorando, carregar, statusDe, nivelAtual, ultimaAtualizacao,
 } = useNiveis()
-const { favs, sincronizar } = useFavoritos()
+const { favs, isLoggedIn, isDefesaCivil, sincronizar } = useFavoritos()
 
-const CHAVE_ESCOLHIDO = 'ht_meu_ponto'
-const escolhidoId = ref(Number(sessionStorage.getItem(CHAVE_ESCOLHIDO)) || null)
 const aberto = ref(null)
 const filtroCidade = ref('')
 const geminiAberto = ref(null)
-const modo = ref(route.query.perto === '1' || localizacao.value?.fonte === 'simulada' ? 'perto' : 'todos')
+// Favoritos é só para usuários comuns; a Defesa Civil vê sempre todos os rios
+const modo = ref(route.query.favoritos === '1' && !isDefesaCivil.value ? 'favoritos' : 'todos')
 
 function mudarModo(novo) {
   modo.value = novo
-  router.replace({ query: { ...route.query, perto: novo === 'perto' ? '1' : undefined } })
-  if (novo === 'perto' && !localizacao.value) pedirGps()
+  geminiAberto.value = null
+  router.replace({ query: { ...route.query, favoritos: novo === 'favoritos' ? '1' : undefined } })
 }
-
-function limparEscolha() {
-  escolhidoId.value = null
-  sessionStorage.removeItem(CHAVE_ESCOLHIDO)
-}
-
-/* Prioridade: escolha manual → mais perto (no modo "Perto de mim") → primeiro favorito */
-const meuPonto = computed(() => {
-  if (escolhidoId.value) {
-    const p = pontos.value.find(x => x.id === escolhidoId.value)
-    if (p) return p
-  }
-  if (modo.value === 'perto' && pontosPorDistancia.value.length) return pontosPorDistancia.value[0].ponto
-  return pontos.value.find(p => favs.value.has(p.id)) || null
-})
-
-const meuRisco = computed(() => { void ultimaAtualizacao.value; return meuPonto.value ? statusDe(meuPonto.value) : null })
-
-const textoOrigem = computed(() => {
-  if (!meuPonto.value) return ''
-  if (escolhidoId.value === meuPonto.value.id) return 'Escolhido por você'
-  if (modo.value === 'perto' && localizacao.value) {
-    const d = distanciaDe(meuPonto.value)
-    const fonte = localizacao.value.fonte === 'simulada' ? 'Localização simulada' : 'Mais perto de você'
-    return d != null ? `${fonte} · ${formatarDistancia(d)}` : fonte
-  }
-  return 'Seu favorito'
-})
-
-const alerta = computed(() => {
-  const lista = pontosEmAlerta.value
-  if (!lista.length) return null
-  return lista.find(p => p.id === meuPonto.value?.id) || lista[0]
-})
-
-const cidades = computed(() => [...new Set(rios.value.map(r => r.cidade))].filter(Boolean).sort())
 
 const ORDEM = { alto: 0, medio: 1, baixo: 2 }
+
+/** Pontos favoritados pela conta, do mais grave para o mais tranquilo. */
+const favoritos = computed(() => {
+  void ultimaAtualizacao.value
+  if (!isLoggedIn.value) return []
+  return pontos.value
+    .filter(p => favs.value.has(p.id))
+    .sort((a, b) => ORDEM[statusDe(a).nivel] - ORDEM[statusDe(b).nivel] || a.descricao.localeCompare(b.descricao, 'pt-BR'))
+})
+
+/** Faixa vermelha no topo: favoritos em perigo (usuário logado) ou quantidade de rios em risco (visitante). */
+const { alerta } = useAlertaEnchente()
+
+const cidades = computed(() => [...new Set(rios.value.map(r => r.cidade))].filter(Boolean).sort())
 
 /** Todos os rios cadastrados (mesmo sem pontos), cada um com seus pontos e o pior status. */
 const grupos = computed(() => {
   void ultimaAtualizacao.value
-  const perto = modo.value === 'perto' && !!localizacao.value
   return rios.value
     .filter(r => !filtroCidade.value || r.cidade === filtroCidade.value)
     .map(rio => {
       const lista = pontos.value.filter(p => p.rioId === rio.id)
-        .sort((a, b) => perto
-          ? (distanciaDe(a) - distanciaDe(b))
-          : (ORDEM[statusDe(a).nivel] - ORDEM[statusDe(b).nivel]))
+        .sort((a, b) => ORDEM[statusDe(a).nivel] - ORDEM[statusDe(b).nivel])
       const pior = lista.reduce((acc, p) => ORDEM[statusDe(p).nivel] < ORDEM[acc.nivel] ? statusDe(p) : acc, RISCO.baixo)
-      const distancia = perto && lista.length ? Math.min(...lista.map(distanciaDe)) : null
-      return { rio, pontos: lista, pior, distancia }
+      return { rio, pontos: lista, pior }
     })
-    .sort((a, b) => perto
-      ? ((a.distancia ?? 1e12) - (b.distancia ?? 1e12))
-      : (ORDEM[a.pior.nivel] - ORDEM[b.pior.nivel]) || (b.pontos.length > 0) - (a.pontos.length > 0) || a.rio.nome.localeCompare(b.rio.nome, 'pt-BR'))
+    .sort((a, b) => (ORDEM[a.pior.nivel] - ORDEM[b.pior.nivel]) || (b.pontos.length > 0) - (a.pontos.length > 0) || a.rio.nome.localeCompare(b.rio.nome, 'pt-BR'))
 })
-
-function distanciaDe(p) {
-  const loc = localizacao.value
-  return loc ? distanciaM(loc.lat, loc.lng, p.latitude, p.longitude) : null
-}
 
 const horaAtualizacao = computed(() => ultimaAtualizacao.value
   ? new Date(ultimaAtualizacao.value).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
@@ -256,30 +208,15 @@ const horaAtualizacao = computed(() => ultimaAtualizacao.value
 
 const rotaPara = p => ({ path: '/rota-de-fuga', query: { ponto: p.id } })
 
-function escolher(p) {
-  geminiAberto.value = null
-  escolhidoId.value = p.id
-  sessionStorage.setItem(CHAVE_ESCOLHIDO, String(p.id))
-  aberto.value = null
-  window.scrollTo({ top: 0, behavior: 'smooth' })
-}
-
-function alternarGemini(rioId) {
-  geminiAberto.value = geminiAberto.value === rioId ? null : rioId
+function alternarGemini(id) {
+  geminiAberto.value = geminiAberto.value === id ? null : id
 }
 
 function recarregar() { carregar() }
 
-// Se a localização mudar (GPS chegou ou simulador moveu o visitante), volta para o ponto mais próximo
-watch(() => localizacao.value && `${localizacao.value.lat},${localizacao.value.lng}`, (novo, antigo) => {
-  if (novo && antigo !== undefined && modo.value === 'perto') limparEscolha()
-  if (novo && localizacao.value.fonte === 'simulada') modo.value = 'perto'
-})
-
 onMounted(async () => {
   await carregar()
   sincronizar()
-  if (modo.value === 'perto' && !localizacao.value) pedirGps()
   if (route.query.ponto) {
     aberto.value = Number(route.query.ponto)
     await nextTick()
@@ -311,7 +248,11 @@ onMounted(async () => {
 .tabs { display: inline-flex; padding: 4px; gap: 4px; border-radius: var(--radius-lg); background: var(--bg-card); border: 1px solid var(--border); }
 .tabs button { min-height: 42px; padding: 0 16px; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); font-size: var(--fs-sm); }
 .tabs button:hover:not(:disabled) { transform: none; color: var(--text-primary); }
-.tabs button.on { background: var(--accent); color: var(--on-accent); }
+.tabs button.on { background: var(--accent-solid); color: var(--on-accent); }
+.tabs button { display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.tab-count { min-width: 20px; height: 20px; padding: 0 6px; border-radius: var(--radius-full); background: rgba(255,255,255,.22); font-size: var(--fs-xs); font-weight: 800; display: inline-grid; place-items: center; }
+.tabs button:not(.on) .tab-count { background: var(--accent-soft); color: var(--accent); }
+.row-fav { color: var(--risk-medium-text); font-weight: 700; }
 @media (max-width: 520px) { .tabs { width: 100%; } .tabs button { flex: 1; } }
 
 /* Rios */

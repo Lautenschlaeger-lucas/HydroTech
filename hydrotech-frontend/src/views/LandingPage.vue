@@ -10,15 +10,15 @@
           O HydroTech acompanha o nível dos rios da sua cidade e avisa quando há risco de enchente.
           Se houver perigo, mostra o caminho mais seguro para sair.
         </p>
-        <router-link v-if="pontosEmAlerta.length" :to="{ path: '/rota-de-fuga', query: { ponto: pontosEmAlerta[0].id } }" class="hero-alert" role="alert">
+        <router-link v-if="alerta" :to="alerta.link" class="hero-alert" role="alert">
           <RiskIcon nivel="alto" :size="20" />
-          <span><strong>Perigo de enchente</strong> · {{ pontosEmAlerta[0].descricao }}</span>
-          <b>Rota de fuga →</b>
+          <span><strong>{{ alerta.titulo }}</strong><template v-if="alerta.texto"> · {{ alerta.texto }}</template></span>
+          <b>{{ alerta.cta }} →</b>
         </router-link>
         <div class="hero-actions">
-          <router-link :to="{ path: '/monitoramento', query: { perto: 1 } }" class="btn btn--primary btn--lg hero-cta">
-            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s-8-4.5-8-11.8A8 8 0 0 1 12 2a8 8 0 0 1 8 8.2c0 7.3-8 11.8-8 11.8z" /><circle cx="12" cy="10" r="3" /></svg>
-            Ver o rio da minha região
+          <router-link to="/monitoramento" class="btn btn--primary btn--lg hero-cta">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M2 12c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /><path d="M2 18c.6.5 1.2 1 2.5 1 2.5 0 2.5-2 5-2 2.6 0 2.4 2 5 2 2.5 0 2.5-2 5-2 1.3 0 1.9.5 2.5 1" /></svg>
+            Ver os rios monitorados
           </router-link>
           <router-link to="/rota-de-fuga" class="btn btn--danger btn--lg hero-cta">
             <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="5" r="2.5" /><path d="M8.5 19H15a3.5 3.5 0 0 0 0-7H9a3.5 3.5 0 0 1 0-7h6.5" /></svg>
@@ -118,8 +118,13 @@
 import { onMounted, onUnmounted, ref } from 'vue'
 import RiskIcon from '@/components/RiskIcon.vue'
 import { useNiveis } from '@/composables/useNiveis'
+import { useAlertaEnchente } from '@/composables/useAlertaEnchente'
+import { useFavoritos } from '@/composables/useFavoritos'
 
-const { carregar: carregarNiveis, pontosEmAlerta } = useNiveis()
+const { carregar: carregarNiveis } = useNiveis()
+// Aviso de enchente: favoritos em perigo (usuário logado) ou quantidade de rios em risco (visitante)
+const { alerta } = useAlertaEnchente()
+const { sincronizar } = useFavoritos()
 
 const isLoggedIn = ref(!!localStorage.getItem('user_token'))
 const observer = ref(null)
@@ -151,6 +156,7 @@ const resetFeatureParallax = () => {
 
 onMounted(() => {
   carregarNiveis()
+  sincronizar()
   observer.value = new IntersectionObserver((entries) => {
     entries.forEach(entry => {
       if (entry.isIntersecting) {
@@ -299,7 +305,7 @@ const audiences = ref([
   display: inline-block;
   background: rgba(59,130,246,0.15);
   color: var(--accent);
-  font-size: 0.7rem;
+  font-size: var(--fs-xs);
   font-weight: 700;
   letter-spacing: 0.1em;
   padding: 6px 16px;
@@ -351,7 +357,7 @@ const audiences = ref([
 }
 
 .hero-cta { flex: 1 1 260px; max-width: 340px; }
-.hero-more { display: inline-block; margin-top: 18px; font-size: var(--fs-sm); color: var(--text-secondary); text-decoration: none; opacity: 0; animation: fadeInUp 0.8s ease-out 0.5s forwards; }
+.hero-more { display: inline-flex; align-items: center; min-height: 44px; margin-top: 8px; font-size: var(--fs-sm); color: var(--text-secondary); text-decoration: none; opacity: 0; animation: fadeInUp 0.8s ease-out 0.5s forwards; }
 .hero-more:hover { color: var(--text-primary); }
 .hero-alert {
   display: flex; align-items: center; gap: 10px; margin-top: 24px; padding: 12px 16px;
@@ -369,7 +375,7 @@ const audiences = ref([
   align-items: center;
   gap: 8px;
   padding: 14px 28px;
-  background: var(--accent);
+  background: var(--accent-solid);
   color: #fff;
   font-size: 0.78rem;
   font-weight: 700;
@@ -378,7 +384,7 @@ const audiences = ref([
   text-decoration: none;
   transition: background 0.2s;
 }
-.btn-hero-primary:hover { background: var(--accent-hover); }
+.btn-hero-primary:hover { background: var(--accent-solid-hover); }
 
 .btn-hero-secondary {
   display: inline-flex;
@@ -747,7 +753,7 @@ const audiences = ref([
   .hero-title { font-size: 1.9rem; }
   .hero-title br { display: none; }
   .hero-subtitle { font-size: var(--fs-sm); }
-  .hero-badge { font-size: 0.62rem; letter-spacing: .08em; }
+  .hero-badge { font-size: var(--fs-xs); letter-spacing: .06em; }
   .hero-actions { flex-direction: column; }
   .services-grid { grid-template-columns: 1fr; }
   .bento-grid { grid-template-columns: 1fr; }

@@ -99,6 +99,9 @@ const logout = () => {
   localStorage.removeItem('user_token')
   localStorage.removeItem('refresh_token')
   localStorage.removeItem('user_name')
+  localStorage.removeItem('user_data')
+  localStorage.removeItem('ht_favs')
+  localStorage.removeItem('ht_alerts')
   window.dispatchEvent(new Event('storage-update'))
   router.push('/')
 }

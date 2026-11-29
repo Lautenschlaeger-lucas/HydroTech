@@ -37,7 +37,7 @@
     </form>
 
     <template #rodape>
-      Ainda não tem conta? <router-link to="/registro">Criar conta grátis</router-link>
+      Ainda não tem conta? <router-link :to="linkConta('/registro', route.query.voltar)">Criar conta grátis</router-link>
     </template>
   </AuthShell>
 </template>
@@ -45,10 +45,12 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import AuthShell from '@/components/AuthShell.vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { destinoSeguro, linkConta } from '@/composables/exigirConta'
 import api from '../services/api'
 
 const router = useRouter()
+const route = useRoute()
 const loginMode = ref('email')
 const form = ref({ email: '', telefone: '', senha: '' })
 const errors = ref({ email: false, telefone: false, senha: false })
@@ -124,7 +126,7 @@ const login = async () => {
     if (usuario.favoritos) localStorage.setItem('ht_favs', JSON.stringify(usuario.favoritos))
     if (usuario.alertas) localStorage.setItem('ht_alerts', JSON.stringify(usuario.alertas))
     window.dispatchEvent(new Event('storage-update'))
-    router.push(usuario.deve_alterar_senha ? '/minha-conta' : '/')
+    router.push(usuario.deve_alterar_senha ? '/minha-conta' : destinoSeguro(route.query.voltar))
   } catch (err) {
     error.value = err.response?.data?.detail || 'E-mail, telefone ou senha incorretos. Confira e tente de novo.'
   } finally {

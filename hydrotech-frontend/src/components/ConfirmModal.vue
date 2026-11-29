@@ -159,7 +159,7 @@ defineExpose({ show })
 }
 
 .modal-btn--info {
-  background: var(--accent);
+  background: var(--accent-solid);
   color: white;
 }
 

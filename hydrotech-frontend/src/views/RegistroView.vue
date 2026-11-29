@@ -54,7 +54,7 @@
     </form>
 
     <template #rodape>
-      Já tem conta? <router-link to="/login">Entrar</router-link>
+      Já tem conta? <router-link :to="linkConta('/login', route.query.voltar)">Entrar</router-link>
     </template>
   </AuthShell>
 </template>
@@ -62,11 +62,13 @@
 <script setup>
 import { ref, computed } from 'vue'
 import AuthShell from '@/components/AuthShell.vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
+import { destinoSeguro, linkConta } from '@/composables/exigirConta'
 
 import api from '../services/api'
 
 const router = useRouter()
+const route = useRoute()
 const loading = ref(false)
 const error = ref('')
 const success = ref('')
@@ -177,7 +179,7 @@ const handleRegistro = async () => {
     success.value = 'Conta criada! Entrando…'
 
     setTimeout(() => {
-      router.push('/')
+      router.push(destinoSeguro(route.query.voltar))
     }, 1500)
   } catch (err) {
     // Traduz os erros do servidor para frases que qualquer pessoa entende

@@ -54,6 +54,9 @@ apiClient.interceptors.response.use(
         localStorage.removeItem('user_token');
         localStorage.removeItem('refresh_token');
         localStorage.removeItem('user_name');
+        localStorage.removeItem('user_data');
+        localStorage.removeItem('ht_favs');
+        localStorage.removeItem('ht_alerts');
         window.dispatchEvent(new Event('storage-update'));
         window.location.href = '/login';
       }
@@ -151,5 +154,33 @@ export default {
   },
   getPrevisaoPontoRisco(pontoId) {
     return apiClient.post(`/sensores/previsao/ponto-risco/${pontoId}/`);
+  },
+
+  // Pontos de segurança (definidos pela Defesa Civil; a rota de fuga leva até eles)
+  getPontosSeguranca() {
+    return apiClient.get('/pontos-seguranca/');
+  },
+  createPontoSeguranca(data) {
+    return apiClient.post('/pontos-seguranca/', data);
+  },
+  updatePontoSeguranca(id, data) {
+    return apiClient.patch(`/pontos-seguranca/${id}/`, data);
+  },
+  deletePontoSeguranca(id) {
+    return apiClient.delete(`/pontos-seguranca/${id}/`);
+  },
+
+  // Bloqueios de rua (reporte público, estilo Waze)
+  getBloqueios() {
+    return apiClient.get('/bloqueios/');
+  },
+  reportarBloqueio(data) {
+    return apiClient.post('/bloqueios/', data);
+  },
+  confirmarBloqueio(id) {
+    return apiClient.post(`/bloqueios/${id}/confirmar/`);
+  },
+  liberarBloqueio(id) {
+    return apiClient.post(`/bloqueios/${id}/liberar/`);
   },
 };

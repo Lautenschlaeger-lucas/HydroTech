@@ -22,8 +22,8 @@
 
       <div v-else-if="!meusPontos.length" class="vazio">
         <p class="vazio-t">Você ainda não salvou nenhum rio</p>
-        <p>Salve os pontos perto da sua casa ou do trabalho para ver tudo aqui e receber alertas.</p>
-        <router-link to="/monitoramento?perto=1" class="btn btn--primary btn--lg">Escolher meus rios</router-link>
+        <p>Favorite os pontos perto da sua casa ou do trabalho para ver tudo aqui e receber alertas.</p>
+        <router-link to="/monitoramento" class="btn btn--primary btn--lg">Escolher meus favoritos</router-link>
       </div>
 
       <ul v-else class="lista">
@@ -153,6 +153,8 @@ const handleSave = async () => {
       setTimeout(() => {
         localStorage.removeItem('user_token')
         localStorage.removeItem('refresh_token')
+        localStorage.removeItem('ht_favs')
+        localStorage.removeItem('ht_alerts')
         window.location.href = '/login'
       }, 2000)
     }
@@ -170,7 +172,7 @@ const handleSave = async () => {
 <style scoped>
 .conta { max-width: 720px; margin: 0 auto; padding: 28px 16px 40px; display: flex; flex-direction: column; gap: 20px; }
 .conta-head { display: flex; align-items: center; gap: 14px; }
-.avatar { width: 56px; height: 56px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent); color: var(--on-accent); font-weight: 800; font-size: var(--fs-lg); }
+.avatar { width: 56px; height: 56px; flex-shrink: 0; border-radius: 50%; display: grid; place-items: center; background: var(--accent-solid); color: var(--on-accent); font-weight: 800; font-size: var(--fs-lg); }
 .conta-who { flex: 1; min-width: 0; }
 .conta-who h1 { font-size: var(--fs-xl); }
 .conta-who p { color: var(--text-secondary); font-size: var(--fs-sm); }
@@ -179,7 +181,7 @@ const handleSave = async () => {
 .tabs { display: flex; padding: 4px; gap: 4px; border-radius: var(--radius-lg); background: var(--bg-card); border: 1px solid var(--border); }
 .tabs button { flex: 1; min-height: 44px; border-radius: var(--radius-md); background: transparent; color: var(--text-secondary); }
 .tabs button:hover:not(:disabled) { transform: none; color: var(--text-primary); }
-.tabs button.on { background: var(--accent); color: var(--on-accent); }
+.tabs button.on { background: var(--accent-solid); color: var(--on-accent); }
 
 .painel { display: flex; flex-direction: column; gap: 12px; }
 .vazio { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 32px 20px; text-align: center; color: var(--text-secondary); border: 1px dashed var(--border); border-radius: var(--radius-xl); }
