@@ -51,19 +51,38 @@
               {{ c.rotulo }}
             </button>
           </div>
+          <button class="btn btn--ghost btn--sm" type="button" :disabled="enviando || cenarioDe(p.id) !== 'alto'" @click="enviarWhatsApp(p)">Enviar teste no WhatsApp</button>
         </li>
       </ul>
+      <p class="sim-help">WhatsApp: selecione Perigo e clique em enviar. Requer conta de Defesa Civil e contatos autorizados configurados no Render. A mensagem informa que é uma simulação.</p>
+      <p role="status" class="sim-help">{{ resultadoWhatsApp }}</p>
     </section>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import api from '@/services/api'
 import RiskPill from '@/components/RiskPill.vue'
 import { useSimulacao } from '@/composables/useSimulacao'
 import { useNiveis, formatarNivel } from '@/composables/useNiveis'
 
 const sim = useSimulacao()
+const enviando = ref(false)
+const resultadoWhatsApp = ref('')
+async function enviarWhatsApp(ponto) {
+  if (!window.confirm('Enviar uma mensagem de SIMULAÇÃO aos contatos autorizados no servidor?')) return
+  enviando.value = true
+  resultadoWhatsApp.value = 'Enviando solicitação…'
+  try {
+    const { data } = await api.enviarWhatsAppSimulacao(ponto.id)
+    resultadoWhatsApp.value = data.resultados.map(r => `${r.destinatario}: ${r.aceito ? 'aceito pela API' : (r.erro || 'envio não confirmado')}`).join(' · ') + '. ' + data.detail
+  } catch (e) {
+    resultadoWhatsApp.value = [401, 403].includes(e.response?.status)
+      ? 'Entre com uma conta de Defesa Civil para enviar.'
+      : (e.response?.data?.detail || 'Não foi possível contatar o backend. Confira a conexão e o Render.')
+  } finally { enviando.value = false }
+}
 const { pontos, carregando, erro, carregar, statusDe, nivelAtual } = useNiveis()
 
 const estado = computed(() => sim.estado.value)

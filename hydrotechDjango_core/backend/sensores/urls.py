@@ -1,4 +1,5 @@
 from django.urls import path
+from .whatsapp import WhatsAppSimulacaoView
 from .views import (
     SensorListCreateView,
     SensorRetrieveUpdateDestroyView,
@@ -11,6 +12,7 @@ from .views import (
 
 
 urlpatterns = [
+    path('simulacao/<int:ponto_id>/whatsapp/', WhatsAppSimulacaoView.as_view(), name='whatsapp-simulacao'),
     path('previsao/ponto-risco/<int:ponto_id>/', PrevisaoPontoRiscoView.as_view(), name='previsao-ponto-risco'),
     path('', SensorListCreateView.as_view(), name='sensor-list-create'),
     path('<int:pk>/', SensorRetrieveUpdateDestroyView.as_view(), name='sensor-detail'),

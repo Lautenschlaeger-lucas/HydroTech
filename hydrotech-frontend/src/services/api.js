@@ -66,6 +66,9 @@ apiClient.interceptors.response.use(
 );
 
 export default {
+  enviarWhatsAppSimulacao(pontoId) {
+    return apiClient.post(`/sensores/simulacao/${pontoId}/whatsapp/`, { confirmar: true });
+  },
   // Auth
   login(data) {
     return apiClient.post('/auth/login/', data);
