@@ -25,8 +25,8 @@ class WhatsAppSimulacaoView(APIView):
             return Response({'detail': 'Configure WHAPI_TOKEN e WHAPI_CONTATOS nas variáveis do backend no Render.'}, status=503)
         if len(contatos) > 3 or any(not re.fullmatch(r'[1-9][0-9]{9,14}', n) for n in contatos):
             return Response({'detail': 'WHAPI_CONTATOS: use até 3 contatos autorizados com DDI e DDD, só números, separados por vírgula.'}, status=503)
-        if not cache.add(f'whapi-demo:{request.user.pk}', True, timeout=60):
-            return Response({'detail': 'Aguarde 60 segundos antes de outro envio.'}, status=429)
+        if not cache.add(f'whapi-demo:{request.user.pk}:{ponto_id}', True, timeout=60):
+            return Response({'detail': 'Aguarde 60 segundos antes de outro envio para este ponto.'}, status=429)
         mensagem = (f'[SIMULAÇÃO ACADÊMICA — HYDROTECH]\n'
                     f'Teste de alerta no {ponto.rio.nome}, ponto {ponto.descricao}. '
                     'O cenário de enchente é fictício. Não é um alerta real e nenhuma evacuação é solicitada.')

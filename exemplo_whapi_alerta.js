@@ -7,7 +7,7 @@ const WHAPI_TOKEN = process.env.WHAPI_TOKEN || 'Dx5mem1e6ieDMKycOmhwJYYrKJrINeMP
 const NIVEL_CRITICO = 5.0;
 
 // Contatos autorizados, separados por vírgula, com DDI e DDD.
-const CONTATOS = (process.env.WHAPI_CONTATOS || '5519999525319,5519997490041').split(',').map(numero => numero.trim()).filter(Boolean);
+const CONTATOS = (process.env.WHAPI_CONTATOS || '5519999525319,5519996290762').split(',').map(numero => numero.trim()).filter(Boolean);
 
 /**
  * Função para enviar mensagem de WhatsApp via Whapi.Cloud

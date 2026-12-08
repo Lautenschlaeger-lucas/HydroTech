@@ -54,14 +54,18 @@
           <button class="btn btn--ghost btn--sm" type="button" :disabled="enviando || cenarioDe(p.id) !== 'alto'" @click="enviarWhatsApp(p)">Enviar teste no WhatsApp</button>
         </li>
       </ul>
-      <p class="sim-help">WhatsApp: selecione Perigo e clique em enviar. Requer conta de Defesa Civil e contatos autorizados configurados no Render. A mensagem informa que é uma simulação.</p>
+      <label class="sim-auto">
+        <input v-model="autoAtivo" type="checkbox" />
+        <span>Enviar WhatsApp automaticamente quando o nível chegar no vermelho</span>
+      </label>
+      <p class="sim-help">Ao selecionar <b>Perigo</b>, o nível sobe aos poucos; quando atingir a faixa vermelha, o alerta de SIMULAÇÃO é enviado sozinho aos contatos autorizados (uma vez por vez que entra no vermelho). Requer conta de Defesa Civil e contatos configurados no Render.</p>
       <p role="status" class="sim-help">{{ resultadoWhatsApp }}</p>
     </section>
   </div>
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import api from '@/services/api'
 import RiskPill from '@/components/RiskPill.vue'
 import { useSimulacao } from '@/composables/useSimulacao'
@@ -70,20 +74,31 @@ import { useNiveis, formatarNivel } from '@/composables/useNiveis'
 const sim = useSimulacao()
 const enviando = ref(false)
 const resultadoWhatsApp = ref('')
-async function enviarWhatsApp(ponto) {
-  if (!window.confirm('Enviar uma mensagem de SIMULAÇÃO aos contatos autorizados no servidor?')) return
+const autoAtivo = ref(true)
+const alertados = new Set()
+let vigiando = false
+
+async function dispararWhatsApp(ponto, automatico = false) {
+  if (automatico && !autoAtivo.value) return
+  if (!automatico && !window.confirm('Enviar uma mensagem de SIMULAÇÃO aos contatos autorizados no servidor?')) return
   enviando.value = true
-  resultadoWhatsApp.value = 'Enviando solicitação…'
+  const prefixo = automatico ? `Nível de "${ponto.descricao}" chegou ao vermelho. ` : ''
+  resultadoWhatsApp.value = prefixo + 'Enviando solicitação…'
   try {
     const { data } = await api.enviarWhatsAppSimulacao(ponto.id)
-    resultadoWhatsApp.value = data.resultados.map(r => `${r.destinatario}: ${r.aceito ? 'aceito pela API' : (r.erro || 'envio não confirmado')}`).join(' · ') + '. ' + data.detail
+    const resumo = data.resultados.map(r => `${r.destinatario}: ${r.aceito ? 'aceito pela API' : (r.erro || 'envio não confirmado')}`).join(' · ')
+    resultadoWhatsApp.value = prefixo + resumo + '. ' + data.detail
   } catch (e) {
-    resultadoWhatsApp.value = [401, 403].includes(e.response?.status)
+    const msg = [401, 403].includes(e.response?.status)
       ? 'Entre com uma conta de Defesa Civil para enviar.'
       : (e.response?.data?.detail || 'Não foi possível contatar o backend. Confira a conexão e o Render.')
+    resultadoWhatsApp.value = prefixo + msg
   } finally { enviando.value = false }
 }
-const { pontos, carregando, erro, carregar, statusDe, nivelAtual } = useNiveis()
+
+const enviarWhatsApp = ponto => dispararWhatsApp(ponto, false)
+
+const { pontos, carregando, erro, carregar, statusDe, nivelAtual, ultimaAtualizacao } = useNiveis()
 
 const estado = computed(() => sim.estado.value)
 const cenarioDe = sim.cenarioDe
@@ -97,12 +112,34 @@ const opcoes = [
   { valor: 'alto', rotulo: 'Perigo' },
 ]
 
-onMounted(() => {
+/* Dispara o WhatsApp sozinho quando o nível cruza para o vermelho (Perigo).
+ * Mantém um registro para não reenviar a cada 5 s; só rearma quando o nível
+ * volta ao normal, evitando mensagens repetidas durante a mesma cheia. */
+watch(ultimaAtualizacao, () => {
+  if (!vigiando) return
+  for (const p of pontos.value) {
+    const nivel = statusDe(p).nivel
+    if (nivel === 'alto') {
+      if (!alertados.has(p.id)) {
+        alertados.add(p.id)
+        dispararWhatsApp(p, true)
+      }
+    } else if (nivel === 'baixo') {
+      alertados.delete(p.id)
+    }
+  }
+})
+
+onMounted(async () => {
   document.title = 'Simulador · HydroTech'
   let meta = document.querySelector('meta[name="robots"]')
   if (!meta) { meta = document.createElement('meta'); meta.name = 'robots'; document.head.appendChild(meta) }
   meta.content = 'noindex'
-  carregar()
+  await carregar()
+  /* Pontos que já estavam no vermelho ao abrir a página não disparam alerta;
+   * o envio automático vale para quando o ponteiro chegar ao vermelho agora. */
+  for (const p of pontos.value) if (statusDe(p).nivel === 'alto') alertados.add(p.id)
+  vigiando = true
 })
 </script>
 
@@ -112,6 +149,8 @@ onMounted(() => {
 .sim-top h1 { font-size: var(--fs-xl); }
 .sim-eyebrow { font-size: var(--fs-xs); font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--risk-medium-text); }
 .sim-help { font-size: var(--fs-sm); color: var(--text-secondary); }
+.sim-auto { display: flex; align-items: center; gap: 10px; font-size: var(--fs-sm); color: var(--text-primary); cursor: pointer; }
+.sim-auto input { width: 18px; height: 18px; flex-shrink: 0; accent-color: var(--accent); }
 .sim-erro { color: var(--risk-high-text); font-size: var(--fs-sm); }
 .sim-top-actions { display: flex; flex-wrap: wrap; gap: 8px; }
 .sim-card { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius-xl); padding: 18px; display: flex; flex-direction: column; gap: 10px; }
