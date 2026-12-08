@@ -1,13 +1,13 @@
 ﻿const https = require('https');
 
 // Exemplo isolado: configure estas variáveis apenas para um teste autorizado.
-const WHAPI_TOKEN = process.env.WHAPI_TOKEN || '';
+const WHAPI_TOKEN = process.env.WHAPI_TOKEN || 'Dx5mem1e6ieDMKycOmhwJYYrKJrINeMP';
 
 // Nível crítico (X) para disparar o alerta
 const NIVEL_CRITICO = 5.0;
 
 // Contatos autorizados, separados por vírgula, com DDI e DDD.
-const CONTATOS = (process.env.WHAPI_CONTATOS || '').split(',').map(numero => numero.trim()).filter(Boolean);
+const CONTATOS = (process.env.WHAPI_CONTATOS || '5519999525319,5519997490041').split(',').map(numero => numero.trim()).filter(Boolean);
 
 /**
  * Função para enviar mensagem de WhatsApp via Whapi.Cloud
